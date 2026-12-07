@@ -1,0 +1,401 @@
+import { SECTIONS, type SectionCfg } from '../data';
+import { clamp, ease, pin, range, ScrollTrigger, type Engine } from '../engine';
+import { chapterShell, sectionHeader, type MakeFrame } from './shared';
+
+/** Section 6: Architectural Elevation Ruler Split */
+function buildS06(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
+  const el = document.createElement('section');
+  el.id = sec.id;
+  el.className = 'sec sec-s06';
+  el.appendChild(sectionHeader(sec, true));
+
+  const wrap = document.createElement('div');
+  wrap.className = 's06-wrap';
+  wrap.innerHTML = `
+    <div class="s06-spine" aria-hidden="true">
+      <span class="s06-cap-top">1967</span>
+      <span class="s06-cap-bot">2027</span>
+    </div>
+    <div class="s06-rows"></div>
+  `;
+  const rowsWrap = wrap.querySelector<HTMLElement>('.s06-rows')!;
+  const gpuNodes: HTMLElement[] = [];
+
+  sec.frames.forEach((cfg, i) => {
+    const row = document.createElement('div');
+    row.className = `s06-row ${i % 2 === 0 ? 'is-left' : 'is-right'}`;
+    row.innerHTML = `
+      <div class="s06-tick gpu">
+        <span class="s06-year">${cfg.date}</span>
+        <span class="s06-dot"></span>
+        <span class="s06-era">${cfg.place}</span>
+      </div>
+      <div class="s06-plate gpu"></div>
+    `;
+    const plate = row.querySelector<HTMLElement>('.s06-plate')!;
+    const tick = row.querySelector<HTMLElement>('.s06-tick')!;
+    const v = mk(cfg, { cls: 's06-frame' });
+    plate.appendChild(v.root);
+    rowsWrap.appendChild(row);
+    gpuNodes.push(plate, tick);
+
+    range(
+      e,
+      row,
+      (p) => {
+        const open = ease(clamp(p / 0.52));
+        const xCut = (1 - open) * 48;
+        const yCut = (1 - open) * 18;
+        const sc = 0.88 + open * 0.12;
+        plate.style.clipPath = `inset(${yCut.toFixed(1)}% ${xCut.toFixed(1)}% ${yCut.toFixed(1)}% ${xCut.toFixed(1)}%)`;
+        plate.style.transform = `translate3d(0,0,0) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        plate.style.opacity = (0.2 + open * 0.8).toFixed(3);
+        const ts = 0.92 + open * 0.14;
+        tick.style.transform = `translate3d(0,0,0) scale3d(${ts.toFixed(3)},${ts.toFixed(3)},1)`;
+        tick.style.opacity = (0.4 + open * 0.6).toFixed(3);
+      },
+      'top 88%',
+      'bottom 20%',
+    );
+  });
+
+  el.appendChild(wrap);
+  e.cull(el, gpuNodes);
+  return el;
+}
+
+/** Section 7: Tri-Pillar Kinetic Ribbon Weave */
+function buildS07(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
+  const el = document.createElement('section');
+  el.id = sec.id;
+  el.className = 'sec sec-s07';
+  el.appendChild(sectionHeader(sec, true));
+
+  const pillars = [
+    { label: 'TRỤ CỘT I · CHI BỘ ĐẢNG', slice: sec.frames.slice(0, 3), dir: 1, tilt: -2.2 },
+    { label: 'TRỤ CỘT II · CÔNG ĐOÀN NHÀ TRƯỜNG', slice: sec.frames.slice(3, 6), dir: -1, tilt: 2.0 },
+    { label: 'TRỤ CỘT III · ĐOÀN TNCS HỒ CHÍ MINH', slice: sec.frames.slice(6, 8), dir: 1, tilt: -1.8 },
+  ];
+
+  const field = document.createElement('div');
+  field.className = 's07-field';
+  const tracks: { track: HTMLElement; dir: number; tilt: number }[] = [];
+  const cards: HTMLElement[] = [];
+
+  pillars.forEach((pil, idx) => {
+    const band = document.createElement('div');
+    band.className = `s07-band s07-band-${idx + 1}`;
+    band.innerHTML = `<div class="s07-band-lbl">${pil.label}</div><div class="s07-track gpu"></div>`;
+    const track = band.querySelector<HTMLElement>('.s07-track')!;
+    pil.slice.forEach((cfg) => {
+      const v = mk(cfg, { cls: 's07-card gpu' });
+      track.appendChild(v.root);
+      cards.push(v.root);
+    });
+    field.appendChild(band);
+    tracks.push({ track, dir: pil.dir, tilt: pil.tilt });
+  });
+
+  el.appendChild(field);
+
+  let lastP = 0.5;
+  range(e, field, (p) => {
+    lastP = p;
+    const shift = (p - 0.5) * 140;
+    tracks.forEach((t) => {
+      t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${t.tilt}deg)`;
+    });
+  });
+
+  let curSkew = 0;
+  e.subscribe((eng) => {
+    if (!eng.isOn(el) || eng.vw < 900 || !eng.motion) return;
+    const targetSkew = clamp(eng.vel * 0.22, -7.5, 7.5);
+    if (Math.abs(targetSkew - curSkew) > 0.02 || Math.abs(curSkew) > 0.02) {
+      curSkew += (targetSkew - curSkew) * 0.16;
+      if (Math.abs(curSkew) < 0.03 && Math.abs(targetSkew) < 0.03) curSkew = 0;
+      const tr = `translate3d(0,0,0) skewY(${curSkew.toFixed(2)}deg) rotate3d(0,1,0,${(curSkew * 1.1).toFixed(2)}deg)`;
+      for (const c of cards) c.style.transform = tr;
+      const shift = (lastP - 0.5) * 140;
+      tracks.forEach((t) => {
+        t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${(t.tilt + curSkew * 0.18).toFixed(2)}deg)`;
+      });
+    }
+  });
+
+  e.cull(el, [...tracks.map((t) => t.track), ...cards]);
+  return el;
+}
+
+/** Section 8: 3D Isometric Dossier Shelf */
+function buildS08(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
+  const el = document.createElement('section');
+  el.id = sec.id;
+  el.className = 'sec sec-s08';
+  el.appendChild(sectionHeader(sec, true));
+
+  const stage = document.createElement('div');
+  stage.className = 'stage s08-stage';
+  stage.innerHTML = `
+    <div class="s08-shelf">
+      <div class="s08-spines" role="tablist" aria-label="Danh sách tổ chuyên môn"></div>
+      <div class="s08-deck"></div>
+    </div>
+  `;
+  const spinesEl = stage.querySelector<HTMLElement>('.s08-spines')!;
+  const deckEl = stage.querySelector<HTMLElement>('.s08-deck')!;
+
+  const spines: HTMLButtonElement[] = [];
+  const plates: HTMLElement[] = [];
+
+  sec.frames.forEach((cfg, i) => {
+    const sp = document.createElement('button');
+    sp.type = 'button';
+    sp.className = 's08-spine gpu';
+    sp.innerHTML = `<span class="s08-sp-no">0${i + 1}</span><span class="s08-sp-name">${cfg.caption}</span>`;
+    spinesEl.appendChild(sp);
+    spines.push(sp);
+
+    const plate = document.createElement('div');
+    plate.className = 's08-plate gpu';
+    const v = mk(cfg, { cls: 's08-frame' });
+    plate.appendChild(v.root);
+    deckEl.appendChild(plate);
+    plates.push(plate);
+  });
+
+  el.appendChild(stage);
+
+  let stRef: ScrollTrigger | null = null;
+  spines.forEach((sp, i) => {
+    sp.addEventListener('click', () => {
+      if (!stRef) return;
+      const target = stRef.start + (stRef.end - stRef.start) * (i / Math.max(1, spines.length - 1));
+      e.scrollTo(target, 0.9);
+    });
+  });
+
+  let lastActive = -1;
+  pin(
+    e,
+    stage,
+    () => Math.round(e.vh * 2.8),
+    (p) => {
+      const idxF = p * (plates.length - 1);
+      const active = Math.round(idxF);
+      if (active !== lastActive) {
+        lastActive = active;
+        spines.forEach((s, i) => s.classList.toggle('is-active', i === active));
+      }
+
+      plates.forEach((pl, i) => {
+        const rel = i - idxF;
+        const focus = ease(clamp(1 - Math.abs(rel) / 0.95));
+        const rotY = clamp(rel * -78, -88, 88);
+        const tx = rel * 110;
+        const tz = focus * 80 - Math.abs(rel) * 140;
+        const sc = 0.78 + focus * 0.22;
+        pl.style.zIndex = String(Math.round(40 - Math.abs(rel) * 5));
+        pl.style.transform = `translate3d(${tx.toFixed(1)}px,0,${tz.toFixed(1)}px) rotate3d(0,1,0,${rotY.toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        pl.style.opacity = (0.14 + focus * 0.86).toFixed(3);
+        pl.style.pointerEvents = focus > 0.55 ? 'auto' : 'none';
+      });
+    },
+    () => {
+      stRef = ScrollTrigger.getAll().find((s) => s.trigger === stage) ?? null;
+    },
+  );
+
+  e.cull(el, plates);
+  return el;
+}
+
+/** Section 9: 2.5D Infinite Decade Wall Dolly */
+function buildS09(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
+  const el = document.createElement('section');
+  el.id = sec.id;
+  el.className = 'sec sec-s09';
+  el.appendChild(sectionHeader(sec, true));
+
+  const eras = ['1967 – 1977', '1977 – 1987', '1987 – 1997', '1997 – 2007', '2007 – 2017', '2017 – 2027'];
+  const stage = document.createElement('div');
+  stage.className = 'stage s09-stage';
+  stage.innerHTML = `
+    <div class="s09-rig">
+      <div class="s09-spot gpu" aria-hidden="true"></div>
+      <div class="s09-era-hud">
+        <span class="s09-era-lbl">CHU KỲ 10 NĂM</span>
+        <strong class="s09-era-val">${eras[0]}</strong>
+      </div>
+      <div class="s09-wall gpu"></div>
+    </div>
+  `;
+
+  const wall = stage.querySelector<HTMLElement>('.s09-wall')!;
+  const spot = stage.querySelector<HTMLElement>('.s09-spot')!;
+  const eraVal = stage.querySelector<HTMLElement>('.s09-era-val')!;
+
+  const cards = sec.frames.map((cfg, i) => {
+    const col = document.createElement('div');
+    col.className = 's09-col gpu';
+    col.innerHTML = `<div class="s09-col-year">${cfg.date} · ${cfg.place}</div>`;
+    const v = mk(cfg, { cls: 's09-frame' });
+    col.appendChild(v.root);
+    col.style.setProperty('--row-off', `${(i % 2 === 0 ? -1 : 1) * 26}px`);
+    wall.appendChild(col);
+    return col;
+  });
+
+  el.appendChild(stage);
+
+  let step = 420;
+  let lastEra = -1;
+  const measureWall = () => {
+    step = (cards[0]?.offsetWidth || 360) + 56;
+  };
+
+  pin(
+    e,
+    stage,
+    () => Math.round(e.vh * 2.9),
+    (p) => {
+      const idxF = p * (cards.length - 1);
+      const frac = idxF - Math.floor(idxF);
+      const dollyZ = -210 * Math.sin(Math.PI * frac);
+      const panX = -idxF * step;
+      const panY = Math.sin(p * Math.PI * 2) * 22;
+      wall.style.transform = `translate3d(${panX.toFixed(1)}px,${panY.toFixed(1)}px,${dollyZ.toFixed(1)}px)`;
+
+      spot.style.transform = `translate3d(${(Math.sin(p * Math.PI * 3) * 60).toFixed(1)}px,${(Math.cos(p * Math.PI * 2) * 24).toFixed(1)}px,0)`;
+      spot.style.opacity = (0.55 + Math.cos(Math.PI * frac * 2) * 0.2).toFixed(3);
+
+      cards.forEach((c, i) => {
+        const dist = Math.abs(i - idxF);
+        const focus = ease(clamp(1 - dist / 1.1));
+        const tz = focus * 110 - dist * 30;
+        const sc = 0.86 + focus * 0.18;
+        c.style.transform = `translate3d(0,var(--row-off),${tz.toFixed(1)}px) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        c.style.opacity = (0.38 + focus * 0.62).toFixed(3);
+      });
+
+      const eraIdx = Math.min(eras.length - 1, Math.floor(p * eras.length));
+      if (eraIdx !== lastEra) {
+        lastEra = eraIdx;
+        eraVal.textContent = eras[eraIdx];
+      }
+    },
+    measureWall,
+  );
+
+  e.cull(el, [wall, spot, ...cards]);
+  return el;
+}
+
+/** Section 10: Live Typographic Stencil Portal */
+function buildS10(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
+  const el = document.createElement('section');
+  el.id = sec.id;
+  el.className = 'sec sec-s10';
+  el.appendChild(sectionHeader(sec, true));
+
+  const portals = [
+    { word: 'TRỞ VỀ', originChar: 0, oy: 0.68, frames: sec.frames.slice(0, 3) },
+    { word: 'THANH XUÂN', originChar: 0, oy: 0.68, frames: sec.frames.slice(3, 6) },
+    { word: '60 NĂM', originChar: 3, oy: 0.52, frames: sec.frames.slice(6, 8) },
+  ];
+
+  const stage = document.createElement('div');
+  stage.className = 'stage s10-stage';
+
+  const groups = portals.map((pt, gi) => {
+    const layer = document.createElement('div');
+    layer.className = `s10-portal s10-portal-${gi + 1} gpu`;
+
+    const gallery = document.createElement('div');
+    gallery.className = 's10-gallery gpu';
+    pt.frames.forEach((cfg) => {
+      const v = mk(cfg, { cls: 's10-frame' });
+      gallery.appendChild(v.root);
+    });
+
+    const mask = document.createElement('div');
+    mask.className = 's10-stencil gpu';
+    const wordEl = document.createElement('div');
+    wordEl.className = 's10-word';
+    wordEl.innerHTML = [...pt.word]
+      .map((ch, ci) => `<span class="s10-ch${ci === pt.originChar ? ' is-origin' : ''}">${ch === ' ' ? '&nbsp;' : ch}</span>`)
+      .join('');
+    mask.appendChild(wordEl);
+
+    layer.appendChild(gallery);
+    layer.appendChild(mask);
+    stage.appendChild(layer);
+
+    return { layer, gallery, mask, wordEl, oy: pt.oy };
+  });
+
+  el.appendChild(stage);
+
+  const measureOrigins = () => {
+    groups.forEach((g) => {
+      const mRect = g.mask.getBoundingClientRect();
+      const chEl = g.wordEl.querySelector<HTMLElement>('.is-origin');
+      if (!chEl || !mRect.width || !mRect.height) return;
+      const cRect = chEl.getBoundingClientRect();
+      const ox = ((cRect.left + cRect.width * 0.5 - mRect.left) / mRect.width) * 100;
+      const oy = ((cRect.top + cRect.height * g.oy - mRect.top) / mRect.height) * 100;
+      g.mask.style.transformOrigin = `${ox.toFixed(1)}% ${oy.toFixed(1)}%`;
+    });
+  };
+
+  pin(
+    e,
+    stage,
+    () => Math.round(e.vh * 3.4),
+    (p) => {
+      const n = groups.length;
+      const prog = p * n;
+      groups.forEach((g, i) => {
+        const local = prog - i;
+        if (local < -0.15 || local > 1.15) {
+          g.layer.style.opacity = '0';
+          g.layer.style.pointerEvents = 'none';
+          return;
+        }
+        const enter = ease(clamp((local + 0.15) / 0.2));
+        const exit = i === n - 1 ? 1 : ease(clamp((1.15 - local) / 0.18));
+        const vis = Math.min(enter, exit);
+        g.layer.style.opacity = vis.toFixed(3);
+        g.layer.style.pointerEvents = local > 0.35 && local < 0.98 ? 'auto' : 'none';
+
+        // Zoom stencil from 1x → 18x through the measured letter stroke, then fade out to reveal full alumni cards
+        const zoomT = ease(clamp((local - 0.08) / 0.55));
+        const sc = 1 + Math.pow(zoomT, 2.1) * 18;
+        const maskAlpha = clamp(1 - (local - 0.45) / 0.2);
+        g.mask.style.transform = `translate3d(0,0,0) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        g.mask.style.opacity = maskAlpha.toFixed(3);
+
+        const gSc = 0.92 + ease(clamp(local / 0.65)) * 0.08;
+        g.gallery.style.transform = `translate3d(0,0,0) scale3d(${gSc.toFixed(3)},${gSc.toFixed(3)},1)`;
+      });
+    },
+    measureOrigins,
+  );
+
+  e.cull(
+    el,
+    groups.flatMap((g) => [g.layer, g.gallery, g.mask]),
+  );
+  return el;
+}
+
+export function buildChapter2(e: Engine, mk: MakeFrame): HTMLElement {
+  const wrap = chapterShell(2);
+  const secs = SECTIONS.filter((s) => s.ch === 2);
+  wrap.appendChild(buildS06(e, secs[0], mk));
+  wrap.appendChild(buildS07(e, secs[1], mk));
+  wrap.appendChild(buildS08(e, secs[2], mk));
+  wrap.appendChild(buildS09(e, secs[3], mk));
+  wrap.appendChild(buildS10(e, secs[4], mk));
+  return wrap;
+}

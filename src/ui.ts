@@ -1,0 +1,584 @@
+import { CHAPTERS, FRAME, FRAMES, SECTIONS } from './data';
+import { clamp, ease, pin, type Engine } from './engine';
+import type { MediaStorageProvider, Meta, Rec, RecPatch } from './storage';
+
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void) {
+  const sec = document.createElement('section');
+  sec.id = 'prologue';
+  sec.className = 'prologue';
+  sec.innerHTML = `
+    <div class="pro-stage">
+      <div class="pro-persp">
+        <div class="cov-book gpu">
+          <div class="cov-spine" aria-hidden="true"></div>
+          <div class="cov-face">
+            <div class="cov-sheen gpu" aria-hidden="true"></div>
+            <div class="cov-top">
+              <span class="cov-badge">HỒ SƠ LƯU TRỮ · ARCHIVE 60</span>
+              <span class="cov-years" data-meta="years">${esc(initial.years)}</span>
+            </div>
+            <div class="cov-mid">
+              <svg class="cov-crest" viewBox="0 0 96 96" aria-hidden="true">
+                <circle cx="48" cy="48" r="44" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45" />
+                <circle cx="48" cy="44" r="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4" opacity=".6" />
+                <path d="M26 58 C38 46 52 40 70 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                <circle cx="26" cy="58" r="3" fill="currentColor" />
+                <circle cx="70" cy="26" r="3" fill="currentColor" />
+                <text x="48" y="83" text-anchor="middle" font-size="8" fill="currentColor" letter-spacing="1.6">1967 · 2027</text>
+              </svg>
+              <p class="cov-cls" data-meta="cls">${esc(initial.cls)}</p>
+              <h1 class="cov-title">THE MEMORY BOOK</h1>
+              <p class="cov-school" data-meta="school">${esc(initial.school)}</p>
+              <p class="cov-motto" data-meta="motto">${esc(initial.motto)}</p>
+            </div>
+            <div class="cov-bot">
+              <div class="cov-ch-list">
+                <span>I · KHỞI NGUỒN 1967</span>
+                <span>II · TIẾP NỐI</span>
+                <span>III · VƯƠN XA 2027</span>
+              </div>
+              <button type="button" class="cov-edit-btn" title="Chỉnh sửa thông tin bìa">Sửa bìa</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pro-cue gpu">
+        <span class="pro-cue-line"></span>
+        <span>Mở trang đầu · Cuộn để bắt đầu</span>
+      </div>
+    </div>
+  `;
+
+  const stage = sec.querySelector<HTMLElement>('.pro-stage')!;
+  const book = sec.querySelector<HTMLElement>('.cov-book')!;
+  const sheen = sec.querySelector<HTMLElement>('.cov-sheen')!;
+  const cue = sec.querySelector<HTMLElement>('.pro-cue')!;
+  sec.querySelector<HTMLButtonElement>('.cov-edit-btn')!.addEventListener('click', onEditMeta);
+
+  let rx = 0;
+  let ry = 0;
+  let tx = 0;
+  let ty = 0;
+  let openP = 0;
+
+  if (e.motion) {
+    sec.addEventListener('pointermove', (ev) => {
+      if (openP > 0.15) return;
+      const nx = ev.clientX / Math.max(1, e.vw) - 0.5;
+      const ny = ev.clientY / Math.max(1, e.vh) - 0.5;
+      tx = -ny * 8;
+      ty = nx * 10;
+    });
+    sec.addEventListener('pointerleave', () => {
+      tx = 0;
+      ty = 0;
+    });
+  }
+
+  const renderBook = () => {
+    const p = ease(openP);
+    const hinge = -p * 74;
+    const tz = p * 220;
+    const sc = 1 + p * 0.08;
+    const tiltX = rx * (1 - p);
+    const tiltY = ry * (1 - p);
+    book.style.transform = `translate3d(0,0,${tz.toFixed(1)}px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${(hinge + tiltY).toFixed(2)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+    book.style.opacity = String(clamp(1 - (openP - 0.55) / 0.42).toFixed(3));
+    sheen.style.transform = `translate3d(${(tiltY * 14).toFixed(1)}px,${(tiltX * -12).toFixed(1)}px,0)`;
+    sheen.style.opacity = String((0.18 + Math.min(0.22, (Math.abs(tiltX) + Math.abs(tiltY)) * 0.025)) * (1 - p));
+    cue.style.opacity = String(clamp(1 - openP * 3.5).toFixed(3));
+    cue.style.transform = `translate3d(0,${(openP * 24).toFixed(1)}px,0)`;
+  };
+
+  e.subscribe(() => {
+    if (!e.isOn(sec)) return;
+    if (Math.abs(tx - rx) > 0.02 || Math.abs(ty - ry) > 0.02) {
+      rx += (tx - rx) * 0.12;
+      ry += (ty - ry) * 0.12;
+      renderBook();
+    }
+  });
+
+  pin(e, stage, () => Math.round(e.vh * 1.15), (p) => {
+    openP = p;
+    renderBook();
+  });
+
+  e.cull(sec, [book, sheen, cue]);
+
+  return {
+    el: sec,
+    applyMeta(m: Meta) {
+      sec.querySelector<HTMLElement>('[data-meta="school"]')!.textContent = m.school;
+      sec.querySelector<HTMLElement>('[data-meta="cls"]')!.textContent = m.cls;
+      sec.querySelector<HTMLElement>('[data-meta="years"]')!.textContent = m.years;
+      sec.querySelector<HTMLElement>('[data-meta="motto"]')!.textContent = m.motto;
+    },
+  };
+}
+
+export function mountRail(e: Engine) {
+  const nav = document.getElementById('rail')!;
+  nav.innerHTML = `
+    <div class="rail-track" aria-hidden="true"><span class="rail-fill"></span></div>
+    <button type="button" class="rail-item" data-ch="0" data-target="#prologue"><span class="rail-dot"></span><span class="rail-lbl">Bìa</span></button>
+    ${CHAPTERS.map(
+      (c) =>
+        `<button type="button" class="rail-item" data-ch="${c.ch}" data-target="#chapter${c.ch}"><span class="rail-dot"></span><span class="rail-lbl">${c.roman} · ${c.name}</span></button>`,
+    ).join('')}
+  `;
+
+  const fill = nav.querySelector<HTMLElement>('.rail-fill')!;
+  const items = [...nav.querySelectorAll<HTMLButtonElement>('.rail-item')];
+  items.forEach((btn) => {
+    btn.addEventListener('click', () => e.scrollTo(btn.dataset.target!, 1.3));
+  });
+
+  let lastCh = -1;
+  let lastP = -1;
+  e.subscribe((eng) => {
+    const p = clamp(eng.y / eng.docH);
+    if (Math.abs(p - lastP) > 0.0005) {
+      lastP = p;
+      fill.style.transform = `scale3d(1,${p.toFixed(4)},1)`;
+    }
+    if (eng.chapter !== lastCh) {
+      lastCh = eng.chapter;
+      items.forEach((b) => b.classList.toggle('is-active', Number(b.dataset.ch) === eng.chapter));
+    }
+  });
+}
+
+export interface StudioOpts {
+  engine: Engine;
+  provider: MediaStorageProvider;
+  getRec(id: string): Rec | null;
+  getUrl(id: string): string | null;
+  getMeta(): Meta;
+  populatedCount(): number;
+  onUpload(id: string, file: File): Promise<void>;
+  onBatchUpload(secId: string, files: File[]): Promise<void>;
+  onPatch(id: string, patch: RecPatch): Promise<void>;
+  onClear(id: string): Promise<void>;
+  onSaveMeta(m: Partial<Meta>): Promise<void>;
+  onExhibitionChange(on: boolean): void;
+}
+
+export interface StudioCtrl {
+  openInspector(frameId: string): void;
+  openCoverTab(): void;
+  setExhibition(on: boolean): void;
+  isExhibition(): boolean;
+  refreshCounts(): void;
+}
+
+export function mountStudio(opts: StudioOpts): StudioCtrl {
+  const dock = document.getElementById('dock')!;
+  let exhibition = false;
+  let drawerOpen = false;
+  let activeTab: 'batch' | 'edit' | 'meta' = 'batch';
+  let selectedFrameId = FRAMES[0].id;
+
+  dock.innerHTML = `
+    <div class="dock-bar">
+      <span class="dock-count" id="dock-count">0 / ${FRAMES.length}</span>
+      <button type="button" class="dock-btn" id="btn-studio">Curator Studio</button>
+      <button type="button" class="dock-btn dock-btn-accent" id="btn-exhibition" title="Chế độ triển lãm (phím E)">Triển lãm</button>
+    </div>
+    <button type="button" class="exit-exh" id="btn-exit-exhibition">Thoát triển lãm (E)</button>
+    <div class="studio-drawer" id="studio-drawer" aria-hidden="true">
+      <div class="sd-head">
+        <div>
+          <div class="sd-kicker">CURATOR STUDIO · BÀN BIÊN TẬP KỶ YẾU</div>
+          <div class="sd-title">The Memory Book 1967 – 2027</div>
+        </div>
+        <button type="button" class="sd-close" id="sd-close" aria-label="Đóng">✕</button>
+      </div>
+      <div class="sd-tabs" role="tablist">
+        <button type="button" class="sd-tab is-active" data-tab="batch">Tải hàng loạt</button>
+        <button type="button" class="sd-tab" data-tab="edit">Biên tập khung</button>
+        <button type="button" class="sd-tab" data-tab="meta">Bìa & Lưu trữ</button>
+      </div>
+      <div class="sd-body">
+        <div class="sd-pane is-active" data-pane="batch">
+          <label class="sd-label">Chọn phân đoạn (15 chương hồi · 120 khung)</label>
+          <select class="sd-select" id="sd-sec-select">
+            ${SECTIONS.map((s) => `<option value="${s.id}">${String(s.no).padStart(2, '0')} · [Ch.${s.ch}] ${esc(s.title)}</option>`).join('')}
+          </select>
+          <div class="sd-sec-info" id="sd-sec-info"></div>
+          <label class="sd-drop" id="sd-batch-drop">
+            <input type="file" id="sd-batch-input" accept="image/*" multiple />
+            <strong>Chọn hoặc thả nhiều ảnh</strong>
+            <span>Tự động điền lần lượt vào các khung trống của phân đoạn đang chọn</span>
+          </label>
+          <div class="sd-actions">
+            <button type="button" class="sd-btn" id="sd-jump-sec">Đi tới phân đoạn này</button>
+          </div>
+          <div class="sd-status" id="sd-batch-status"></div>
+        </div>
+
+        <div class="sd-pane" data-pane="edit">
+          <div class="sd-frame-head">
+            <span class="sd-mono" id="sd-f-code"></span>
+            <button type="button" class="sd-link" id="sd-f-jump">Cuộn tới khung</button>
+          </div>
+          <div class="sd-preview" id="sd-f-preview"></div>
+          <label class="sd-label">Chú thích</label>
+          <input class="sd-input" id="sd-f-cap" type="text" />
+          <div class="sd-grid2">
+            <div>
+              <label class="sd-label">Địa điểm / Vai trò</label>
+              <input class="sd-input" id="sd-f-place" type="text" />
+            </div>
+            <div>
+              <label class="sd-label">Năm / Mốc</label>
+              <input class="sd-input" id="sd-f-date" type="text" />
+            </div>
+          </div>
+          <div class="sd-grid2">
+            <div>
+              <label class="sd-label">Tâm ảnh X (<span id="sd-fx-val">50</span>%)</label>
+              <input class="sd-range" id="sd-f-fx" type="range" min="0" max="100" value="50" />
+            </div>
+            <div>
+              <label class="sd-label">Tâm ảnh Y (<span id="sd-fy-val">50</span>%)</label>
+              <input class="sd-range" id="sd-f-fy" type="range" min="0" max="100" value="50" />
+            </div>
+          </div>
+          <div class="sd-actions">
+            <label class="sd-btn sd-btn-primary">
+              Thay ảnh
+              <input type="file" id="sd-f-file" accept="image/*" hidden />
+            </label>
+            <button type="button" class="sd-btn sd-btn-danger" id="sd-f-clear">Xóa ảnh</button>
+          </div>
+        </div>
+
+        <div class="sd-pane" data-pane="meta">
+          <label class="sd-label">Tên trường</label>
+          <input class="sd-input" id="sd-m-school" type="text" />
+          <label class="sd-label">Tiền thân / Khóa</label>
+          <input class="sd-input" id="sd-m-cls" type="text" />
+          <label class="sd-label">Niên khóa / Kỷ niệm</label>
+          <input class="sd-input" id="sd-m-years" type="text" />
+          <label class="sd-label">Khẩu hiệu / Dòng mạch nguồn</label>
+          <input class="sd-input" id="sd-m-motto" type="text" />
+          <div class="sd-actions">
+            <button type="button" class="sd-btn sd-btn-primary" id="sd-m-save">Lưu thông tin bìa</button>
+          </div>
+
+          <div class="sd-card">
+            <div class="sd-card-title">LƯU TRỮ & SẴN SÀNG GOOGLE DRIVE</div>
+            <p class="sd-small">Đang hoạt động: <strong>${esc(opts.provider.label)}</strong>. Ảnh tự động tối ưu WebP ≤1600px lưu bền vững trong IndexedDB.</p>
+            <div class="sd-drive-map">
+              <code>MemoryBook/Chapter1_KhoiNguon/Section01..05</code>
+              <code>MemoryBook/Chapter2_TiepNoi/Section01..05</code>
+              <code>MemoryBook/Chapter3_VuonXa/Section01..05</code>
+            </div>
+          </div>
+
+          <div class="sd-card">
+            <div class="sd-card-title">KIỂM ĐỊNH TYPOGRAPHY TIẾNG VIỆT (0% SERIF)</div>
+            <div class="qa-sample qa-1"><span>Ch.I · Archivo / IBM Plex Mono</span>Ký ức Lớp học – Trường học – Nhà trường: Ắ Ằ Ẳ Ẵ Ặ — Đ Ê Ô Ơ Ư</div>
+            <div class="qa-sample qa-2"><span>Ch.II · Be Vietnam Pro / Inter</span>Ký ức Lớp học – Trường học – Nhà trường: Ắ Ằ Ẳ Ẵ Ặ — Đ Ê Ô Ơ Ư</div>
+            <div class="qa-sample qa-3"><span>Ch.III · Space Grotesk / JetBrains Mono</span>Ký ức Lớp học – Trường học – Nhà trường: Ắ Ằ Ẳ Ẵ Ặ — Đ Ê Ô Ơ Ư</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const drawer = dock.querySelector<HTMLElement>('#studio-drawer')!;
+  const countEl = dock.querySelector<HTMLElement>('#dock-count')!;
+  const secSelect = dock.querySelector<HTMLSelectElement>('#sd-sec-select')!;
+  const secInfo = dock.querySelector<HTMLElement>('#sd-sec-info')!;
+  const batchInput = dock.querySelector<HTMLInputElement>('#sd-batch-input')!;
+  const batchStatus = dock.querySelector<HTMLElement>('#sd-batch-status')!;
+
+  const fCode = dock.querySelector<HTMLElement>('#sd-f-code')!;
+  const fPreview = dock.querySelector<HTMLElement>('#sd-f-preview')!;
+  const fCap = dock.querySelector<HTMLInputElement>('#sd-f-cap')!;
+  const fPlace = dock.querySelector<HTMLInputElement>('#sd-f-place')!;
+  const fDate = dock.querySelector<HTMLInputElement>('#sd-f-date')!;
+  const fFx = dock.querySelector<HTMLInputElement>('#sd-f-fx')!;
+  const fFy = dock.querySelector<HTMLInputElement>('#sd-f-fy')!;
+  const fxVal = dock.querySelector<HTMLElement>('#sd-fx-val')!;
+  const fyVal = dock.querySelector<HTMLElement>('#sd-fy-val')!;
+  const fFile = dock.querySelector<HTMLInputElement>('#sd-f-file')!;
+
+  const mSchool = dock.querySelector<HTMLInputElement>('#sd-m-school')!;
+  const mCls = dock.querySelector<HTMLInputElement>('#sd-m-cls')!;
+  const mYears = dock.querySelector<HTMLInputElement>('#sd-m-years')!;
+  const mMotto = dock.querySelector<HTMLInputElement>('#sd-m-motto')!;
+
+  const setOpen = (on: boolean) => {
+    drawerOpen = on;
+    drawer.classList.toggle('is-open', on);
+    drawer.setAttribute('aria-hidden', String(!on));
+  };
+
+  const setTab = (t: 'batch' | 'edit' | 'meta') => {
+    activeTab = t;
+    dock.querySelectorAll<HTMLElement>('.sd-tab').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === t));
+    dock.querySelectorAll<HTMLElement>('.sd-pane').forEach((p) => p.classList.toggle('is-active', p.dataset.pane === t));
+    if (t === 'batch') updateSecInfo();
+    if (t === 'edit') populateInspector(selectedFrameId);
+    if (t === 'meta') populateMeta();
+  };
+
+  const updateSecInfo = () => {
+    const sec = SECTIONS.find((s) => s.id === secSelect.value)!;
+    const filled = sec.frames.filter((f) => Boolean(opts.getUrl(f.id))).length;
+    secInfo.innerHTML = `
+      <div><strong>${filled} / ${sec.frames.length}</strong> khung đã có ảnh · Cơ chế: <em>${esc(sec.mech)}</em></div>
+      <div class="sd-mono">Drive: ${esc(sec.drive)}</div>
+    `;
+  };
+
+  const populateInspector = (id: string) => {
+    selectedFrameId = id;
+    const cfg = FRAME.get(id)!;
+    const rec = opts.getRec(id);
+    const url = opts.getUrl(id);
+    fCode.textContent = `${cfg.id.toUpperCase()} · ${cfg.fig}`;
+    fCap.value = rec?.caption ?? cfg.caption;
+    fPlace.value = rec?.place ?? cfg.place;
+    fDate.value = rec?.date ?? cfg.date;
+    const fx = rec?.fx ?? 50;
+    const fy = rec?.fy ?? 50;
+    fFx.value = String(fx);
+    fFy.value = String(fy);
+    fxVal.textContent = String(fx);
+    fyVal.textContent = String(fy);
+    fPreview.innerHTML = url
+      ? `<img src="${url}" alt="" style="object-position:${fx}% ${fy}%" />`
+      : `<span>Chưa có ảnh — nhấn "Thay ảnh" để tải lên</span>`;
+  };
+
+  const populateMeta = () => {
+    const m = opts.getMeta();
+    mSchool.value = m.school;
+    mCls.value = m.cls;
+    mYears.value = m.years;
+    mMotto.value = m.motto;
+  };
+
+  const setExhibition = (on: boolean) => {
+    exhibition = on;
+    document.body.dataset.exhibition = String(on);
+    if (on) setOpen(false);
+    opts.onExhibitionChange(on);
+  };
+
+  const refreshCounts = () => {
+    countEl.textContent = `${opts.populatedCount()} / ${FRAMES.length}`;
+    if (drawerOpen && activeTab === 'batch') updateSecInfo();
+    if (drawerOpen && activeTab === 'edit') populateInspector(selectedFrameId);
+  };
+
+  dock.querySelector('#btn-studio')!.addEventListener('click', () => {
+    setOpen(!drawerOpen);
+    if (drawerOpen) setTab(activeTab);
+  });
+  dock.querySelector('#sd-close')!.addEventListener('click', () => setOpen(false));
+  dock.querySelector('#btn-exhibition')!.addEventListener('click', () => setExhibition(!exhibition));
+  dock.querySelector('#btn-exit-exhibition')!.addEventListener('click', () => setExhibition(false));
+
+  dock.querySelectorAll<HTMLButtonElement>('.sd-tab').forEach((b) => {
+    b.addEventListener('click', () => setTab(b.dataset.tab as 'batch' | 'edit' | 'meta'));
+  });
+
+  secSelect.addEventListener('change', updateSecInfo);
+  dock.querySelector('#sd-jump-sec')!.addEventListener('click', () => {
+    setOpen(false);
+    opts.engine.scrollTo(`#${secSelect.value}`, 1.2);
+  });
+
+  const runBatch = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    const list = [...files].filter((f) => f.type.startsWith('image/'));
+    if (!list.length) return;
+    batchStatus.textContent = `Đang tối ưu & lưu ${list.length} ảnh...`;
+    await opts.onBatchUpload(secSelect.value, list);
+    batchStatus.textContent = `Đã tải xong ${list.length} ảnh vào phân đoạn ${secSelect.value.toUpperCase()}.`;
+    updateSecInfo();
+  };
+
+  batchInput.addEventListener('change', () => {
+    void runBatch(batchInput.files);
+    batchInput.value = '';
+  });
+
+  const drop = dock.querySelector<HTMLElement>('#sd-batch-drop')!;
+  drop.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    drop.classList.add('is-drag');
+  });
+  drop.addEventListener('dragleave', () => drop.classList.remove('is-drag'));
+  drop.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    drop.classList.remove('is-drag');
+    void runBatch(ev.dataTransfer?.files ?? null);
+  });
+
+  const saveFrameMeta = () => {
+    const fx = Number(fFx.value);
+    const fy = Number(fFy.value);
+    fxVal.textContent = String(fx);
+    fyVal.textContent = String(fy);
+    const img = fPreview.querySelector('img');
+    if (img) img.style.objectPosition = `${fx}% ${fy}%`;
+    void opts.onPatch(selectedFrameId, {
+      caption: fCap.value,
+      place: fPlace.value,
+      date: fDate.value,
+      fx,
+      fy,
+    });
+  };
+  [fCap, fPlace, fDate].forEach((el) => el.addEventListener('change', saveFrameMeta));
+  [fFx, fFy].forEach((el) => el.addEventListener('input', saveFrameMeta));
+
+  fFile.addEventListener('change', async () => {
+    const file = fFile.files?.[0];
+    if (!file) return;
+    await opts.onUpload(selectedFrameId, file);
+    fFile.value = '';
+    populateInspector(selectedFrameId);
+  });
+
+  dock.querySelector('#sd-f-clear')!.addEventListener('click', async () => {
+    await opts.onClear(selectedFrameId);
+    populateInspector(selectedFrameId);
+  });
+
+  dock.querySelector('#sd-f-jump')!.addEventListener('click', () => {
+    const cfg = FRAME.get(selectedFrameId)!;
+    setOpen(false);
+    opts.engine.scrollTo(`#${cfg.sec}`, 1.2);
+  });
+
+  dock.querySelector('#sd-m-save')!.addEventListener('click', async () => {
+    await opts.onSaveMeta({
+      school: mSchool.value.trim(),
+      cls: mCls.value.trim(),
+      years: mYears.value.trim(),
+      motto: mMotto.value.trim(),
+    });
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key.toLowerCase() !== 'e') return;
+    const tag = (ev.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    setExhibition(!exhibition);
+  });
+
+  updateSecInfo();
+  populateMeta();
+
+  return {
+    openInspector(frameId) {
+      setExhibition(false);
+      setOpen(true);
+      setTab('edit');
+      populateInspector(frameId);
+    },
+    openCoverTab() {
+      setExhibition(false);
+      setOpen(true);
+      setTab('meta');
+      populateMeta();
+    },
+    setExhibition,
+    isExhibition: () => exhibition,
+    refreshCounts,
+  };
+}
+
+export function mountLightbox(
+  e: Engine,
+  getData: (id: string) => { rec: Rec | null; url: string | null },
+  onEdit: (id: string) => void,
+) {
+  const lb = document.getElementById('lightbox')!;
+  lb.innerHTML = `
+    <div class="lb-backdrop"></div>
+    <div class="lb-shell">
+      <div class="lb-top">
+        <span class="lb-code" id="lb-code"></span>
+        <div class="lb-actions">
+          <button type="button" class="lb-btn" id="lb-edit">Biên tập</button>
+          <button type="button" class="lb-btn" id="lb-close" aria-label="Đóng">✕</button>
+        </div>
+      </div>
+      <div class="lb-media">
+        <button type="button" class="lb-nav lb-prev" id="lb-prev" aria-label="Trước">‹</button>
+        <div class="lb-stage" id="lb-stage"></div>
+        <button type="button" class="lb-nav lb-next" id="lb-next" aria-label="Tiếp">›</button>
+      </div>
+      <div class="lb-foot">
+        <div class="lb-cap" id="lb-cap"></div>
+        <div class="lb-sub" id="lb-sub"></div>
+      </div>
+    </div>
+  `;
+
+  const codeEl = lb.querySelector<HTMLElement>('#lb-code')!;
+  const stageEl = lb.querySelector<HTMLElement>('#lb-stage')!;
+  const capEl = lb.querySelector<HTMLElement>('#lb-cap')!;
+  const subEl = lb.querySelector<HTMLElement>('#lb-sub')!;
+  let curIdx = -1;
+
+  const render = (idx: number) => {
+    curIdx = (idx + FRAMES.length) % FRAMES.length;
+    const cfg = FRAMES[curIdx];
+    const { rec, url } = getData(cfg.id);
+    lb.dataset.ch = String(cfg.ch);
+    codeEl.textContent = `${cfg.fig} · ${cfg.id.toUpperCase()}`;
+    capEl.textContent = rec?.caption?.trim() || cfg.caption;
+    subEl.textContent = `${rec?.place?.trim() || cfg.place} · ${rec?.date?.trim() || cfg.date}`;
+    stageEl.innerHTML = url
+      ? `<img src="${url}" alt="${esc(capEl.textContent || '')}" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`
+      : `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Khung ảnh đang chờ tư liệu gốc</span></div>`;
+  };
+
+  const open = (id: string) => {
+    const idx = FRAMES.findIndex((f) => f.id === id);
+    if (idx < 0) return;
+    render(idx);
+    lb.classList.add('is-open');
+    lb.setAttribute('aria-hidden', 'false');
+    e.lenis?.stop();
+  };
+
+  const close = () => {
+    if (curIdx < 0) return;
+    curIdx = -1;
+    lb.classList.remove('is-open');
+    lb.setAttribute('aria-hidden', 'true');
+    e.lenis?.start();
+  };
+
+  lb.querySelector('.lb-backdrop')!.addEventListener('click', close);
+  lb.querySelector('#lb-close')!.addEventListener('click', close);
+  lb.querySelector('#lb-prev')!.addEventListener('click', () => render(curIdx - 1));
+  lb.querySelector('#lb-next')!.addEventListener('click', () => render(curIdx + 1));
+  lb.querySelector('#lb-edit')!.addEventListener('click', () => {
+    const id = FRAMES[curIdx]?.id;
+    close();
+    if (id) onEdit(id);
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (curIdx < 0) return;
+    if (ev.key === 'Escape') close();
+    else if (ev.key === 'ArrowLeft') render(curIdx - 1);
+    else if (ev.key === 'ArrowRight') render(curIdx + 1);
+  });
+
+  return { open, close };
+}

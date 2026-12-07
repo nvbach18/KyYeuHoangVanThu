@@ -1,0 +1,803 @@
+/* ==========================================================================
+   15 BESPOKE 3D GPU SCROLLYTELLING SECTION STAGES + RESPONSIVE FALLBACKS
+   ========================================================================== */
+
+.stage {
+  position: relative;
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  contain: layout style paint;
+}
+
+/* ---------- S01: Cut-Paper Desk Excavation ---------- */
+.s01-desk {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1400px;
+  display: grid;
+  place-items: center;
+}
+.s01-plaque {
+  position: relative;
+  z-index: 1;
+  width: min(520px, 76vw);
+  padding: 36px 32px;
+  text-align: center;
+  background: rgba(239, 227, 204, 0.96);
+  border: 2px solid var(--c1-brass);
+  box-shadow: 0 24px 54px rgba(56, 35, 21, 0.16);
+}
+.s01-year {
+  display: block;
+  font-family: var(--f-ch1-display);
+  font-weight: 800;
+  font-size: clamp(54px, 8vw, 96px);
+  line-height: 0.95;
+  color: var(--c1-brass-lo);
+}
+.s01-name {
+  margin-top: 8px;
+  font-family: var(--f-ch1-display);
+  font-weight: 800;
+  font-size: clamp(16px, 2vw, 22px);
+  letter-spacing: 0.06em;
+  color: var(--c1-ink);
+}
+.s01-sub {
+  margin-top: 8px;
+  font-family: var(--f-ch1-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--c1-muted);
+}
+.s01-pile {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.s01-card {
+  position: absolute;
+  width: clamp(200px, 19vw, 270px);
+  pointer-events: auto;
+}
+
+/* ---------- S02: 35mm Filmstrip & Optical Brass Loupe ---------- */
+.s02-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1200px;
+}
+.s02-strip {
+  position: absolute;
+  left: 50%;
+  margin-left: -210px;
+  padding: 26px 32px;
+  background: #23160E;
+  border-top: 2px solid #4A3222;
+  border-bottom: 2px solid #4A3222;
+  box-shadow: 0 28px 60px rgba(35, 22, 14, 0.35);
+}
+.s02-perf {
+  height: 14px;
+  background-image: repeating-linear-gradient(90deg, rgba(239, 227, 204, 0.72) 0 18px, transparent 18px 34px);
+  margin: 0 0 14px;
+  opacity: 0.78;
+}
+.s02-perf-bot { margin: 14px 0 0; }
+.s02-track {
+  display: flex;
+  gap: 48px;
+  align-items: center;
+  transform-style: preserve-3d;
+}
+.s02-frame { width: 420px; flex: 0 0 420px; }
+.s02-loupe {
+  position: absolute;
+  z-index: 10;
+  width: 470px;
+  height: 470px;
+  border-radius: 50%;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.s02-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 6px solid var(--c1-brass);
+  box-shadow: 0 0 0 2px var(--c1-ink), inset 0 0 0 2px rgba(244, 232, 209, 0.55);
+}
+.s02-ring-inner {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(201, 158, 72, 0.7);
+}
+.s02-ticks {
+  position: absolute;
+  top: -26px;
+  font-family: var(--f-ch1-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  background: var(--c1-ink);
+  color: var(--c1-brass-hi);
+  padding: 3px 10px;
+}
+.s02-bio {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  z-index: 12;
+  background: rgba(244, 232, 211, 0.94);
+  border: 1px solid var(--c1-brass);
+  padding: 12px 22px;
+  text-align: center;
+  min-width: min(460px, 82vw);
+}
+.s02-bio-code { display: block; font-family: var(--f-ch1-mono); font-size: 11px; color: var(--c1-brass-lo); }
+.s02-bio-name { display: block; font-family: var(--f-ch1-display); font-size: 18px; margin-top: 2px; }
+.s02-bio-role { display: block; font-size: 13px; color: var(--c1-muted); margin-top: 2px; }
+
+/* ---------- S03: 3D Tri-Fold Origami Postcard & Stamp ---------- */
+.s03-desk {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1500px;
+  display: grid;
+  place-items: center;
+}
+.s03-pile-label {
+  position: absolute;
+  left: 44px;
+  top: 44px;
+  font-family: var(--f-ch1-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--c1-muted);
+  border-bottom: 1px solid var(--c1-brass);
+  padding-bottom: 4px;
+}
+.s03-cards {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+}
+.s03-card {
+  position: absolute;
+  width: clamp(290px, 28vw, 370px);
+  transform-style: preserve-3d;
+}
+.s03-inner { position: relative; transform-style: preserve-3d; }
+.s03-flap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: linear-gradient(155deg, #E7D4B1 0%, #D9BF94 100%);
+  border: 1px solid rgba(140, 98, 25, 0.45);
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  font-family: var(--f-ch1-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--c1-muted);
+  pointer-events: none;
+}
+.s03-flap-l { left: 0; transform-origin: left center; }
+.s03-flap-r { right: 0; transform-origin: right center; }
+.s03-stamp {
+  position: absolute;
+  right: -18px;
+  top: 22px;
+  z-index: 8;
+  padding: 6px 12px;
+  border: 2px solid #8C2D19;
+  color: #8C2D19;
+  background: rgba(244, 232, 211, 0.9);
+  font-family: var(--f-ch1-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* ---------- S04: Historical Map Camera Rig ---------- */
+.s04-rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1400px;
+  overflow: hidden;
+  background: rgba(228, 209, 176, 0.45);
+  border-top: 1px solid rgba(140, 98, 25, 0.24);
+  border-bottom: 1px solid rgba(140, 98, 25, 0.24);
+}
+.s04-hud {
+  position: absolute;
+  top: 28px;
+  left: 36px;
+  z-index: 20;
+  background: rgba(56, 35, 21, 0.9);
+  color: #F4E8D1;
+  padding: 10px 16px;
+  border-left: 3px solid var(--c1-brass-hi);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.s04-hud-pin { font-family: var(--f-ch1-mono); font-size: 10.5px; color: var(--c1-brass-hi); letter-spacing: 0.1em; }
+.s04-hud-name { font-family: var(--f-ch1-display); font-size: 15px; font-weight: 700; }
+.s04-map {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2400px;
+  height: 1400px;
+  transform-origin: center center;
+  transform-style: preserve-3d;
+}
+.s04-svg { width: 100%; height: 100%; display: block; }
+.s04-nodes { position: absolute; inset: 0; transform-style: preserve-3d; }
+.s04-node { position: absolute; width: 320px; transform-style: preserve-3d; }
+
+/* ---------- S05: 3D Library Card-Catalog Fan-Out ---------- */
+.s05-catalog {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1500px;
+  display: grid;
+  place-items: center;
+}
+.s05-drawer-rim {
+  position: absolute;
+  top: 32px;
+  font-family: var(--f-ch1-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--c1-brass-lo);
+  border: 1px solid rgba(181, 133, 42, 0.5);
+  padding: 6px 14px;
+  background: rgba(244, 232, 211, 0.85);
+}
+.s05-fan {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+}
+.s05-pocket {
+  position: absolute;
+  width: clamp(250px, 23vw, 320px);
+  padding: 10px 10px 12px;
+  background: rgba(250, 243, 229, 0.86);
+  border: 1px solid rgba(140, 98, 25, 0.4);
+  box-shadow: 0 18px 40px rgba(56, 35, 21, 0.2);
+}
+.s05-tab {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--f-ch1-mono);
+  font-size: 10px;
+  color: var(--c1-brass-lo);
+  padding: 0 4px 6px;
+  border-bottom: 1px solid rgba(140, 98, 25, 0.25);
+  margin-bottom: 8px;
+}
+
+/* ---------- S06: Architectural Elevation Ruler Split ---------- */
+.s06-wrap {
+  position: relative;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 24px 48px 60px;
+}
+.s06-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: repeating-linear-gradient(180deg, var(--c2-navy) 0 10px, rgba(14, 42, 71, 0.22) 10px 18px);
+  transform: translate3d(-50%, 0, 0);
+}
+.s06-cap-top, .s06-cap-bot {
+  position: absolute;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  font-family: var(--f-ch2-mono);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--c2-navy);
+  color: #fff;
+  padding: 3px 8px;
+}
+.s06-cap-top { top: 0; }
+.s06-cap-bot { bottom: 0; }
+.s06-rows { display: flex; flex-direction: column; gap: 56px; padding-top: 40px; }
+.s06-row {
+  display: grid;
+  grid-template-columns: 1fr 120px 1fr;
+  align-items: center;
+  gap: 20px;
+}
+.s06-tick {
+  grid-column: 2;
+  grid-row: 1;
+  text-align: center;
+  background: var(--c2-bg);
+  padding: 8px 6px;
+  border: 1px solid rgba(14, 42, 71, 0.28);
+  z-index: 2;
+}
+.s06-year { display: block; font-family: var(--f-ch2-display); font-weight: 900; font-size: 18px; color: var(--c2-navy); }
+.s06-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--c2-navy); margin: 4px auto; }
+.s06-era { display: block; font-family: var(--f-ch2-mono); font-size: 10px; opacity: 0.75; }
+.s06-plate { grid-row: 1; }
+.s06-row.is-left .s06-plate { grid-column: 1; }
+.s06-row.is-right .s06-plate { grid-column: 3; }
+
+/* ---------- S07: Tri-Pillar Kinetic Ribbon Weave ---------- */
+.s07-field {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 12px 48px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+  overflow: hidden;
+}
+.s07-band { position: relative; }
+.s07-band-lbl {
+  font-family: var(--f-ch2-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--c2-navy);
+  margin-bottom: 12px;
+  border-left: 3px solid var(--c2-navy);
+  padding-left: 10px;
+}
+.s07-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.s07-band-3 .s07-track { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 78%; margin: 0 auto; }
+
+/* ---------- S08: 3D Isometric Dossier Shelf ---------- */
+.s08-shelf {
+  width: min(1120px, 88vw);
+  height: min(74vh, 620px);
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  gap: 36px;
+  align-items: center;
+  perspective: 1400px;
+}
+.s08-spines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.s08-spine {
+  appearance: none;
+  border: 1px solid rgba(14, 42, 71, 0.25);
+  background: var(--c2-card);
+  color: var(--c2-navy);
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--f-ch2-display);
+  font-weight: 700;
+  font-size: 13.5px;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.s08-spine.is-active {
+  background: var(--c2-navy);
+  color: #fff;
+  transform: translate3d(10px, 0, 0);
+}
+.s08-sp-no { font-family: var(--f-ch2-mono); font-size: 11px; opacity: 0.7; }
+.s08-deck {
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+}
+.s08-plate {
+  position: absolute;
+  width: min(560px, 100%);
+  transform-origin: left center;
+}
+
+/* ---------- S09: 2.5D Infinite Decade Wall Dolly ---------- */
+.s09-rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1300px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.s09-spot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 580px;
+  height: 580px;
+  margin: -290px 0 0 -290px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(14, 42, 71, 0.14) 0%, transparent 68%);
+  pointer-events: none;
+}
+.s09-era-hud {
+  position: absolute;
+  top: 28px;
+  left: 44px;
+  z-index: 10;
+  border-left: 3px solid var(--c2-navy);
+  padding-left: 12px;
+}
+.s09-era-lbl { display: block; font-family: var(--f-ch2-mono); font-size: 10.5px; letter-spacing: 0.12em; color: var(--c2-navy-mid); }
+.s09-era-val { font-family: var(--f-ch2-display); font-size: 28px; font-weight: 900; color: var(--c2-navy); }
+.s09-wall {
+  position: absolute;
+  left: 50%;
+  margin-left: -180px;
+  display: flex;
+  gap: 56px;
+  align-items: center;
+  transform-style: preserve-3d;
+}
+.s09-col { width: 360px; flex: 0 0 360px; }
+.s09-col-year {
+  font-family: var(--f-ch2-mono);
+  font-size: 11px;
+  color: var(--c2-navy);
+  margin-bottom: 8px;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- S10: Live Typographic Stencil Portal ---------- */
+.s10-stage { background: var(--c2-bg); }
+.s10-portal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+}
+.s10-gallery {
+  width: min(1040px, 86vw);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  padding: 24px;
+}
+.s10-portal-3 .s10-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; }
+.s10-stencil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--c2-navy);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 5;
+}
+.s10-word {
+  font-family: var(--f-ch2-display);
+  font-weight: 900;
+  font-size: clamp(64px, 14vw, 210px);
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  color: #FFFFFF;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* ---------- S11: True 3D Z-Axis Optical Corridor ---------- */
+.s11-corridor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1150px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.s11-focal-ring {
+  position: absolute;
+  width: min(680px, 76vw);
+  height: min(440px, 60vh);
+  border: 1.5px solid rgba(14, 165, 233, 0.45);
+  border-radius: 12px;
+  box-shadow: 0 0 42px rgba(14, 165, 233, 0.14);
+  pointer-events: none;
+}
+.s11-focal-ring span {
+  position: absolute;
+  top: -22px;
+  right: 12px;
+  font-family: var(--f-ch3-mono);
+  font-size: 10.5px;
+  color: var(--c3-sky-deep);
+  letter-spacing: 0.12em;
+}
+.s11-hud {
+  position: absolute;
+  bottom: 32px;
+  left: 44px;
+  z-index: 10;
+  font-family: var(--f-ch3-mono);
+  font-size: 11.5px;
+  color: var(--c3-sky-deep);
+  background: rgba(240, 247, 255, 0.88);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  padding: 6px 12px;
+  border-radius: 4px;
+}
+.s11-space {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+}
+.s11-frame { position: absolute; width: clamp(320px, 34vw, 460px); }
+
+/* ---------- S12: Tilted 3D Orbital Trajectory ---------- */
+.s12-orbit {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1400px;
+  display: grid;
+  place-items: center;
+}
+.s12-rings {
+  position: absolute;
+  width: min(1160px, 92vw);
+  height: auto;
+  pointer-events: none;
+}
+.s12-nodes {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+}
+.s12-node { position: absolute; width: clamp(210px, 19vw, 270px); }
+.s12-readout {
+  position: absolute;
+  bottom: 34px;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  text-align: center;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  padding: 10px 20px;
+  border-radius: 999px;
+}
+.s12-ro-tag { font-family: var(--f-ch3-mono); font-size: 10px; color: var(--c3-sky-deep); margin-right: 10px; }
+.s12-ro-title { font-family: var(--f-ch3-display); font-size: 14px; font-weight: 700; color: var(--c3-ink); }
+
+/* ---------- S13: Isometric Ascendant Staircase & Prism Slit ---------- */
+.s13-stair-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1400px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.s13-axis {
+  position: absolute;
+  top: 28px;
+  left: 44px;
+  font-family: var(--f-ch3-mono);
+  font-size: 11px;
+  color: var(--c3-cobalt);
+  border-bottom: 1.5px solid var(--c3-sky);
+  padding-bottom: 4px;
+}
+.s13-stair {
+  position: relative;
+  width: 320px;
+  height: 360px;
+  transform-style: preserve-3d;
+}
+.s13-step {
+  position: absolute;
+  inset: 0;
+  border-bottom: 3px solid var(--c3-sky);
+  padding-bottom: 10px;
+}
+.s13-riser {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--f-ch3-mono);
+  font-size: 10.5px;
+  color: var(--c3-sky-deep);
+  margin-bottom: 6px;
+}
+
+/* ---------- S14: Synchronized Multi-Screen Spatial Theater ---------- */
+.s14-theater {
+  width: min(1180px, 90vw);
+  height: 82vh;
+  display: grid;
+  grid-template-columns: 220px 1fr 220px;
+  gap: 28px;
+  align-items: center;
+  perspective: 1200px;
+}
+.s14-col {
+  height: 100%;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+.s14-stream { display: flex; flex-direction: column; gap: 18px; padding: 60px 0; }
+.s14-side-frame { transition: transform 0.25s ease; }
+.s14-side-frame:hover { transform: scale3d(1.06, 1.06, 1); z-index: 4; }
+.s14-center {
+  background: rgba(255, 255, 255, 0.84);
+  border: 1.5px solid rgba(14, 165, 233, 0.4);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 28px 64px rgba(14, 165, 233, 0.14);
+}
+.s14-cinema-bar {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--f-ch3-mono);
+  font-size: 11px;
+  color: var(--c3-sky-deep);
+  margin-bottom: 10px;
+}
+.s14-rec { color: var(--c3-cobalt); font-weight: 600; }
+
+/* ---------- S15: Horizon Convergence & Light Constellation ---------- */
+.s15-sky {
+  position: relative;
+  width: min(1120px, 96%);
+  height: 86vh;
+  perspective: 1400px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+}
+.s15-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--c3-sky), var(--c3-cobalt), transparent);
+  box-shadow: 0 0 22px rgba(14, 165, 233, 0.5);
+  pointer-events: none;
+}
+.s15-constellation {
+  width: 100%;
+  height: 110px;
+  pointer-events: none;
+}
+.s15-row {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 10px;
+  transform-style: preserve-3d;
+}
+.s15-card .f-meta { padding-top: 6px; }
+.s15-card .f-cap { font-size: 11px; }
+.s15-card .f-place, .s15-card .f-tag, .s15-card .f-e-bot { display: none; }
+.s15-card .f-e-hint { font-size: 8.5px; padding: 2px 4px; }
+.s15-epilogue {
+  position: relative;
+  z-index: 4;
+  text-align: center;
+  margin-top: 12px;
+  padding: 20px 28px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(14, 165, 233, 0.3);
+  border-radius: 10px;
+}
+.s15-ep-tag {
+  font-family: var(--f-ch3-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--c3-sky-deep);
+}
+.s15-ep-title {
+  margin: 6px 0 8px;
+  font-family: var(--f-ch3-display);
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 700;
+  color: var(--c3-ink);
+}
+.s15-ep-sub {
+  margin: 0;
+  font-size: 14.5px;
+  color: #334155;
+}
+
+/* ==================== MOBILE / TABLET & REDUCED MOTION ==================== */
+@media (max-width: 899px) {
+  :root { --gutter-l: 0px; --gutter-r: 0px; }
+  #mach-nguon, #rail { display: none; }
+  .ch-head, .sec-head { padding: 48px 20px 20px; }
+  .stage { height: auto; min-height: 0; overflow: visible; padding: 12px 20px 36px; display: block; }
+  .s01-plaque { margin: 0 auto 20px; }
+  .s01-pile, .s02-track, .s03-cards, .s04-nodes, .s05-fan, .s08-deck, .s09-wall, .s11-space, .s12-nodes, .s13-stair, .s15-row {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    width: 100%;
+    height: auto;
+    margin: 0;
+  }
+  .s01-card, .s02-frame, .s03-card, .s04-node, .s05-pocket, .s08-plate, .s09-col, .s11-frame, .s12-node, .s13-step {
+    position: static !important;
+    width: auto !important;
+    flex: none !important;
+  }
+  .s02-strip { position: static; margin: 0; padding: 16px; }
+  .s02-loupe, .s02-bio, .s03-flap, .s04-svg, .s08-spines, .s09-spot, .s10-stencil, .s11-focal-ring, .s12-rings { display: none; }
+  .s04-map { position: static; width: auto; height: auto; }
+  .s06-wrap { padding: 12px 20px 40px; }
+  .s06-spine { display: none; }
+  .s06-row { grid-template-columns: 1fr; gap: 10px; }
+  .s06-tick, .s06-plate { grid-column: 1 !important; grid-row: auto !important; }
+  .s07-field { padding: 12px 20px; }
+  .s07-track, .s07-band-3 .s07-track { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+  .s08-shelf, .s14-theater { grid-template-columns: 1fr; height: auto; width: 100%; }
+  .s10-portal { position: static; margin-bottom: 20px; }
+  .s10-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; padding: 0; }
+  .s14-col { height: auto; mask-image: none; }
+  .s14-stream { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+  .s15-sky { width: 100%; height: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gpu { transform: none !important; clip-path: none !important; opacity: 1 !important; }
+  .stage { height: auto; overflow: visible; padding: 24px 48px; }
+}
