@@ -101,7 +101,8 @@ function buildS07(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   let lastP = 0.5;
   range(e, field, (p) => {
     lastP = p;
-    const shift = (p - 0.5) * 140;
+    const amp = e.vw < 900 ? 36 : 140;
+    const shift = (p - 0.5) * amp;
     tracks.forEach((t) => {
       t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${t.tilt}deg)`;
     });
@@ -109,14 +110,17 @@ function buildS07(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
 
   let curSkew = 0;
   e.subscribe((eng) => {
-    if (!eng.isOn(el) || eng.vw < 900 || !eng.motion) return;
-    const targetSkew = clamp(eng.vel * 0.22, -7.5, 7.5);
+    if (!eng.isOn(el) || !eng.motion) return;
+    const amp = eng.vw < 900 ? 36 : 140;
+    const velGain = eng.vw < 900 ? 0.14 : 0.22;
+    const maxSkew = eng.vw < 900 ? 5.2 : 7.5;
+    const targetSkew = clamp(eng.vel * velGain, -maxSkew, maxSkew);
     if (Math.abs(targetSkew - curSkew) > 0.02 || Math.abs(curSkew) > 0.02) {
       curSkew += (targetSkew - curSkew) * 0.16;
       if (Math.abs(curSkew) < 0.03 && Math.abs(targetSkew) < 0.03) curSkew = 0;
       const tr = `translate3d(0,0,0) skewY(${curSkew.toFixed(2)}deg) rotate3d(0,1,0,${(curSkew * 1.1).toFixed(2)}deg)`;
       for (const c of cards) c.style.transform = tr;
-      const shift = (lastP - 0.5) * 140;
+      const shift = (lastP - 0.5) * amp;
       tracks.forEach((t) => {
         t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${(t.tilt + curSkew * 0.18).toFixed(2)}deg)`;
       });
@@ -186,13 +190,18 @@ function buildS08(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       if (active !== lastActive) {
         lastActive = active;
         spines.forEach((s, i) => s.classList.toggle('is-active', i === active));
+        if (e.vw < 900) {
+          const sp = spines[active];
+          if (sp) spinesEl.scrollLeft = Math.max(0, sp.offsetLeft - spinesEl.clientWidth / 2 + sp.offsetWidth / 2);
+        }
       }
 
+      const txStep = e.vw < 900 ? 58 : 110;
       plates.forEach((pl, i) => {
         const rel = i - idxF;
         const focus = ease(clamp(1 - Math.abs(rel) / 0.95));
         const rotY = clamp(rel * -78, -88, 88);
-        const tx = rel * 110;
+        const tx = rel * txStep;
         const tz = focus * 80 - Math.abs(rel) * 140;
         const sc = 0.78 + focus * 0.22;
         pl.style.zIndex = String(Math.round(40 - Math.abs(rel) * 5));
@@ -251,7 +260,10 @@ function buildS09(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   let step = 420;
   let lastEra = -1;
   const measureWall = () => {
-    step = (cards[0]?.offsetWidth || 360) + 56;
+    const colW = cards[0]?.offsetWidth || 360;
+    const gap = e.vw < 900 ? 24 : 56;
+    wall.style.marginLeft = `-${Math.round(colW / 2)}px`;
+    step = colW + gap;
   };
 
   pin(

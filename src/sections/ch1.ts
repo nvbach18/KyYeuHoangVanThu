@@ -32,13 +32,19 @@ function buildS01(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     { x: -6, y: -4, r: -4 }, { x: 8, y: 3, r: 3.5 }, { x: -4, y: 6, r: 2 }, { x: 5, y: -6, r: -2.5 },
     { x: -9, y: 2, r: 5 }, { x: 3, y: 8, r: -5 }, { x: 7, y: -2, r: 1.5 }, { x: -2, y: -8, r: -1 },
   ];
-  // Final slot (column: -2 outer-left … +2 outer-right, row: -1 top / +1 bottom) + resting rotation.
-  // Interleaved left/right so the reveal stays balanced.
-  const slots = [
+  // Final desktop slots (column: -2 outer-left … +2 outer-right, row: -1 top / +1 bottom)
+  const deskSlots = [
     { c: -1, r: -1, rot: -1.6, jy: 0 }, { c: 1, r: -1, rot: 1.4, jy: 0 },
     { c: -1, r: 1, rot: 1.1, jy: 0 }, { c: 1, r: 1, rot: -1.2, jy: 0 },
     { c: -2, r: -1, rot: 2.0, jy: 1 }, { c: 2, r: -1, rot: -1.8, jy: 1 },
     { c: -2, r: 1, rot: -1.4, jy: 1 }, { c: 2, r: 1, rot: 1.7, jy: 1 },
+  ];
+  // Final mobile slots (2 cols × 4 rows: 2 rows above plaque, 2 rows below plaque)
+  const mobSlots = [
+    { c: -1, r: -1, rot: -1.8 }, { c: 1, r: -1, rot: 1.5 },
+    { c: -1, r: 1, rot: 1.4 }, { c: 1, r: 1, rot: -1.6 },
+    { c: -1, r: -2, rot: 2.0 }, { c: 1, r: -2, rot: -1.9 },
+    { c: -1, r: 2, rot: -1.5 }, { c: 1, r: 2, rot: 1.8 },
   ];
 
   const cards = sec.frames.map((cfg, i) => {
@@ -51,38 +57,64 @@ function buildS01(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.appendChild(stage);
 
   // Layout metrics are measured only on refresh (never inside the scroll loop)
-  const m = { inner: 0, outer: 0, row: 0, stag: 0, k: 1 };
+  const m = { mob: false, inner: 0, outer: 0, row: 0, row2: 0, stag: 0, colX: 0, k: 1 };
   const measure = () => {
     const sw = stage.clientWidth;
     const sh = stage.clientHeight;
     const cw = cards[0].offsetWidth;
     const ch = Math.max(...cards.map((c) => c.offsetHeight));
     const pw = plaque.offsetWidth;
-    const gap = Math.max(16, Math.min(28, sw * 0.018));
-    m.inner = pw / 2 + gap * 1.5 + cw / 2;
-    m.outer = m.inner + cw + gap;
-    m.row = ch / 2 + gap / 2;
-    m.stag = Math.min(22, gap);
-    const needW = 2 * (m.outer + cw / 2) + 24;
-    const needH = 2 * (m.row + ch / 2 + m.stag) + 24;
-    // Keep clear of the left "Mạch Nguồn" thread and the right chapter rail (symmetric)
-    const availW = sw - 2 * 128;
-    m.k = Math.min(1, availW / needW, sh / needH);
+    const ph = plaque.offsetHeight;
+    m.mob = sw < 900;
+    if (m.mob) {
+      const gap = Math.max(10, Math.min(16, sw * 0.03));
+      m.colX = cw / 2 + gap / 2;
+      m.row = ph / 2 + gap + ch / 2;
+      m.row2 = m.row + ch + gap;
+      const needW = Math.max(pw, 2 * cw + gap) + 20;
+      const needH = 2 * (m.row2 + ch / 2) + 20;
+      const availW = sw - 34; // reserve slim left Mạch Nguồn thread
+      const availH = sh - 20;
+      m.k = Math.min(1, availW / needW, availH / needH);
+    } else {
+      const gap = Math.max(16, Math.min(28, sw * 0.018));
+      m.inner = pw / 2 + gap * 1.5 + cw / 2;
+      m.outer = m.inner + cw + gap;
+      m.row = ch / 2 + gap / 2;
+      m.stag = Math.min(22, gap);
+      const needW = 2 * (m.outer + cw / 2) + 24;
+      const needH = 2 * (m.row + ch / 2 + m.stag) + 24;
+      // Keep clear of the left "Mạch Nguồn" thread and the right chapter rail (symmetric)
+      const availW = sw - 2 * 128;
+      m.k = Math.min(1, availW / needW, sh / needH);
+    }
   };
 
   pin(e, stage, () => Math.round(e.vh * 2.1), (p) => {
     cards.forEach((card, i) => {
       const j = pileJit[i];
-      const s = slots[i];
       const local = ease(clamp((p - i * 0.055) / 0.42));
-      const ex = Math.sign(s.c) * (Math.abs(s.c) === 2 ? m.outer : m.inner) * m.k;
-      const ey = (s.r * m.row + s.jy * m.stag) * m.k;
+      let ex: number;
+      let ey: number;
+      let targetRot: number;
+      if (m.mob) {
+        const s = mobSlots[i];
+        ex = s.c * m.colX * m.k;
+        ey = Math.sign(s.r) * (Math.abs(s.r) === 2 ? m.row2 : m.row) * m.k;
+        targetRot = s.rot;
+      } else {
+        const s = deskSlots[i];
+        ex = Math.sign(s.c) * (Math.abs(s.c) === 2 ? m.outer : m.inner) * m.k;
+        ey = (s.r * m.row + s.jy * m.stag) * m.k;
+        targetRot = s.rot;
+      }
       const dx = j.x + (ex - j.x) * local;
       const dy = j.y + (ey - j.y) * local;
-      const rot = j.r + (s.rot - j.r) * local;
+      const rot = j.r + (targetRot - j.r) * local;
       // Paper lifts slightly while in flight, then settles flat on the desk
       const lift = Math.sin(local * Math.PI) * 0.045;
-      const sc = (1.06 + (m.k - 1.06) * local) + lift;
+      const startSc = m.mob ? Math.min(1.04, m.k * 1.25) : 1.06;
+      const sc = (startSc + (m.k - startSc) * local) + lift;
       card.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
     });
     const rev = ease(clamp((p - 0.08) / 0.55));
@@ -142,7 +174,12 @@ function buildS02(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   let lastActive = -1;
   const measureStep = () => {
     const first = views[0]?.root;
-    step = (first ? first.offsetWidth : 400) + 48;
+    const w = first ? first.offsetWidth : 400;
+    const mob = e.vw < 900;
+    const gap = mob ? 24 : 48;
+    const pad = mob ? 18 : 32;
+    strip.style.marginLeft = `-${Math.round(w / 2 + pad)}px`;
+    step = w + gap;
   };
 
   pin(
@@ -163,8 +200,8 @@ function buildS02(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
           best = i;
         }
         const focus = ease(clamp(1 - dist / 0.85));
-        const sc = 0.88 + focus * 0.22;
-        const tz = focus * 70;
+        const sc = 0.88 + focus * (e.vw < 900 ? 0.16 : 0.22);
+        const tz = focus * (e.vw < 900 ? 46 : 70);
         v.root.style.transform = `translate3d(0,0,${tz.toFixed(1)}px) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
         if (v.scrimEl) v.scrimEl.style.opacity = (0.72 * (1 - focus)).toFixed(3);
       });
@@ -229,7 +266,8 @@ function buildS03(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   pin(e, stage, () => Math.round(e.vh * 3.4), (p) => {
     const n = items.length;
     const prog = p * n;
-    const pileX = -Math.min(360, e.vw * 0.28);
+    const mob = e.vw < 900;
+    const pileX = mob ? -e.vw * 0.27 : -Math.min(360, e.vw * 0.28);
 
     items.forEach((it, i) => {
       const local = prog - i;
@@ -263,11 +301,11 @@ function buildS03(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       } else {
         // Glide to the left archival pile
         const park = ease(clamp((local - 1.0) / 0.45));
-        const x = pileX * park + (i % 3) * 8 * park;
-        const y = (-120 + i * 32) * park;
-        const sc = 1 - park * 0.66;
+        const x = pileX * park + (i % 3) * (mob ? 5 : 8) * park;
+        const y = (mob ? -e.vh * 0.29 + i * 10 : -120 + i * 32) * park;
+        const sc = 1 - park * (mob ? 0.72 : 0.66);
         const rot = (-8 + (i % 4) * 4) * park;
-        it.card.style.opacity = (1 - park * 0.12).toFixed(3);
+        it.card.style.opacity = (1 - park * 0.15).toFixed(3);
         it.card.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${(-80 + i * 6).toFixed(1)}px) rotate3d(0,0,1,${rot.toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
         it.flapL.style.opacity = '0';
         it.flapR.style.opacity = '0';
@@ -351,15 +389,16 @@ function buildS04(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     const camX = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * frac;
     const camY = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * frac;
 
-    const cx = e.vw * 0.5 - camX;
-    const cy = e.vh * 0.52 - camY;
+    const mob = e.vw < 900;
+    const cx = stage.clientWidth * 0.5 - camX;
+    const cy = stage.clientHeight * (mob ? 0.62 : 0.52) - camY;
     map.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0) rotateX(15deg)`;
 
     frames.forEach((node, i) => {
       const dist = Math.abs(i - seg);
       const pop = ease(clamp(1 - dist / 1.15));
-      const tz = pop * 110;
-      const sc = 0.72 + pop * 0.34;
+      const tz = pop * (mob ? 70 : 110);
+      const sc = (mob ? 0.68 : 0.72) + pop * (mob ? 0.28 : 0.34);
       const topCut = (1 - pop) * 92;
       node.style.transform = `translate3d(-50%,-108%,${tz.toFixed(1)}px) rotateX(${(-15 * pop).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
       node.style.opacity = (0.18 + pop * 0.82).toFixed(3);
@@ -414,7 +453,7 @@ function buildS05(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     const n = pockets.length;
     const open = ease(clamp(p / 0.35));
     const sweep = clamp((p - 0.15) / 0.78) * (n - 1);
-    const radius = Math.min(480, e.vw * 0.36);
+    const radius = Math.min(480, e.vw * (e.vw < 900 ? 0.44 : 0.36));
 
     pockets.forEach((pk, i) => {
       const rel = i - sweep;

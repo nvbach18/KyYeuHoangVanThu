@@ -15,14 +15,18 @@ const rgba = (c: RGB, a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${
 export function mountThread(e: Engine) {
   const cv = document.getElementById('mach-nguon') as HTMLCanvasElement;
   const ctx = cv.getContext('2d')!;
-  const W = 120;
+  let W = 120;
+  let compact = false;
   let dpr = 1;
   let lastY = -1;
 
   const size = () => {
+    compact = e.vw < 900;
+    W = compact ? 36 : 120;
     dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = W * dpr;
     cv.height = e.vh * dpr;
+    cv.style.width = `${W}px`;
     cv.style.height = `${e.vh}px`;
     lastY = -1;
   };
@@ -38,6 +42,10 @@ export function mountThread(e: Engine) {
   const docYOfYear = (yr: number) => e.chTop[2] + ((yr - 1967) / 60) * (e.chTop[3] - e.chTop[2]);
 
   const xAt = (docY: number, w2: number) => {
+    if (compact) {
+      const weave = Math.sin(docY / 150) * 5 + Math.sin(docY / 61) * 1.8;
+      return 12 + weave * (1 - w2);
+    }
     const weave = Math.sin(docY / 150) * 20 + Math.sin(docY / 61) * 6;
     return 60 + weave * (1 - w2);
   };
@@ -58,14 +66,14 @@ export function mountThread(e: Engine) {
         const col = w3 > 0 ? mix(NAVY, SKY, w3) : mix(BRASS, NAVY, w2);
         const drawn = sy < head;
         const pressure = 1.6 + Math.sin(d0 / 47) * 0.9;
-        const width = pressure * (1 - w2) + 1.1 * w2 * (1 - w3) + 2 * w3;
+        const width = (pressure * (1 - w2) + 1.1 * w2 * (1 - w3) + 2 * w3) * (compact ? 0.85 : 1);
         ctx.beginPath();
         ctx.moveTo(xAt(d0, w2), sy);
         ctx.lineTo(xAt(d1, w2), sy + step);
         if (pass === 0) {
           if (w3 < 0.05 || !drawn) continue;
           ctx.strokeStyle = rgba(col, 0.16 * w3);
-          ctx.lineWidth = 10 * w3;
+          ctx.lineWidth = (compact ? 6 : 10) * w3;
         } else {
           ctx.strokeStyle = rgba(col, drawn ? 0.92 : 0.18);
           ctx.lineWidth = drawn ? width : 1;
@@ -85,8 +93,12 @@ export function mountThread(e: Engine) {
       if (a < 0.02) continue;
       const major = (yr - 1967) % 10 === 0;
       ctx.fillStyle = rgba(NAVY, a * (sy < head ? 0.95 : 0.35));
-      ctx.fillRect(60 - (major ? 14 : 7), sy, major ? 28 : 14, 1);
-      if (major) ctx.fillText(String(yr), 66, sy - 4);
+      if (compact) {
+        ctx.fillRect(12 - (major ? 6 : 3), sy, major ? 12 : 6, 1);
+      } else {
+        ctx.fillRect(60 - (major ? 14 : 7), sy, major ? 28 : 14, 1);
+        if (major) ctx.fillText(String(yr), 66, sy - 4);
+      }
     }
 
     // Pen head / light point + year readout
@@ -96,14 +108,16 @@ export function mountThread(e: Engine) {
     const x = xAt(dh, w2);
     ctx.fillStyle = rgba(col, 0.18 + 0.2 * w3);
     ctx.beginPath();
-    ctx.arc(x, head, 9 + 6 * w3, 0, Math.PI * 2);
+    ctx.arc(x, head, (compact ? 6 : 9) + (compact ? 3 : 6) * w3, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = rgba(col, 1);
     ctx.beginPath();
-    ctx.arc(x, head, 3.2, 0, Math.PI * 2);
+    ctx.arc(x, head, compact ? 2.4 : 3.2, 0, Math.PI * 2);
     ctx.fill();
-    const yr = Math.round(yearAt(dh));
-    ctx.font = '600 10.5px "JetBrains Mono", monospace';
-    ctx.fillText(e.chapter === 3 && dh > e.docH * 0.97 ? '→ ∞' : String(yr), x + 12, head + 4);
+    if (!compact) {
+      const yr = Math.round(yearAt(dh));
+      ctx.font = '600 10.5px "JetBrains Mono", monospace';
+      ctx.fillText(e.chapter === 3 && dh > e.docH * 0.97 ? '→ ∞' : String(yr), x + 12, head + 4);
+    }
   });
 }

@@ -101,8 +101,20 @@ export class Engine {
       this.lenis.on('scroll', ScrollTrigger.update);
     }
     ScrollTrigger.addEventListener('refresh', () => this.measure());
-    const ro = new ResizeObserver(() => ScrollTrigger.refresh());
-    ro.observe(document.getElementById('root')!);
+    const rootEl = document.getElementById('root')!;
+    let lastW = innerWidth;
+    let lastH = rootEl.offsetHeight;
+    let roTimer = 0;
+    const ro = new ResizeObserver(() => {
+      const w = innerWidth;
+      const h = rootEl.offsetHeight;
+      if (w === lastW && Math.abs(h - lastH) < 80) return;
+      lastW = w;
+      lastH = h;
+      clearTimeout(roTimer);
+      roTimer = window.setTimeout(() => ScrollTrigger.refresh(), 120);
+    });
+    ro.observe(rootEl);
     this.measure();
     gsap.ticker.lagSmoothing(0);
     gsap.ticker.add(this.tick);
@@ -159,9 +171,9 @@ export class Engine {
     this.subs.forEach((f) => f(this));
   };
 
-  /** Chapter II magnetic Swiss snap: once the reader settles near a headline, glide onto its baseline. */
+  /** Chapter II magnetic Swiss snap (desktop wheel): once the reader settles near a headline, glide onto its baseline. */
   private snap(l: Lenis, ch: number) {
-    if (ch !== 2 || l.isScrolling) {
+    if (ch !== 2 || l.isScrolling || this.vw < 900) {
       this.idle = 0;
       return;
     }
@@ -173,40 +185,37 @@ export class Engine {
   }
 }
 
-const resetGpu = (root: HTMLElement) =>
-  root.querySelectorAll<HTMLElement>('.gpu').forEach((n) => {
-    n.style.transform = n.style.opacity = n.style.clipPath = '';
-  });
-
-/** Pinned, scroll-scrubbed stage (desktop). `len` in px; `fn` receives 0..1. On mobile it reverts to a static layout. */
+/** Pinned, scroll-scrubbed stage (desktop + mobile). `len` in px; `fn` receives 0..1. */
 export function pin(e: Engine, stage: HTMLElement, len: () => number, fn: (p: number) => void, refresh?: () => void) {
   if (!e.motion) return;
-  gsap.matchMedia().add(DESK, () => {
-    ScrollTrigger.create({
-      trigger: stage,
-      start: 'top top',
-      end: () => `+=${len()}`,
-      pin: true,
-      scrub: true,
-      invalidateOnRefresh: true,
-      onRefreshInit: refresh,
-      onRefresh: (s) => fn(s.progress),
-      onUpdate: (s) => fn(s.progress),
-    });
-    refresh?.();
-    fn(0);
-    return () => resetGpu(stage);
+  ScrollTrigger.create({
+    trigger: stage,
+    start: 'top top',
+    end: () => `+=${Math.round(len() * (e.vw < 900 ? 0.72 : 1))}`,
+    pin: true,
+    anticipatePin: 1,
+    scrub: true,
+    invalidateOnRefresh: true,
+    onRefreshInit: refresh,
+    onRefresh: (s) => fn(s.progress),
+    onUpdate: (s) => fn(s.progress),
   });
+  refresh?.();
+  fn(0);
 }
 
-/** Non-pinned scrubbed range (desktop). */
+/** Non-pinned scrubbed range (desktop + mobile). */
 export function range(e: Engine, trigger: HTMLElement, fn: (p: number) => void, start = 'top bottom', end = 'bottom top') {
   if (!e.motion) return;
-  gsap.matchMedia().add(DESK, () => {
-    ScrollTrigger.create({ trigger, start, end, onRefresh: (s) => fn(s.progress), onUpdate: (s) => fn(s.progress) });
-    fn(0);
-    return () => resetGpu(trigger);
+  ScrollTrigger.create({
+    trigger,
+    start,
+    end,
+    invalidateOnRefresh: true,
+    onRefresh: (s) => fn(s.progress),
+    onUpdate: (s) => fn(s.progress),
   });
+  fn(0);
 }
 
 export { gsap, ScrollTrigger };

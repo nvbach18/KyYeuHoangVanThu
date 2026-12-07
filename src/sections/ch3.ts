@@ -58,8 +58,9 @@ function buildS11(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       const fadeOut = z > 180 ? clamp(1 - (z - 180) / 300) : 1;
       const fadeIn = clamp((z + 1700) / 600);
       const alpha = fadeIn * fadeOut;
-      const x = n.ox * (1 - focus * 0.45);
-      const y = n.oy * (1 - focus * 0.45);
+      const xyScale = e.vw < 900 ? 0.28 : 1;
+      const x = n.ox * xyScale * (1 - focus * 0.45);
+      const y = n.oy * xyScale * (1 - focus * 0.45);
       n.view.root.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z.toFixed(1)}px)`;
       n.view.root.style.opacity = alpha.toFixed(3);
       n.view.root.style.pointerEvents = focus > 0.45 ? 'auto' : 'none';
@@ -113,8 +114,9 @@ function buildS12(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   let lastApex = -1;
   pin(e, stage, () => Math.round(e.vh * 3.0), (p) => {
     const n = items.length;
-    const rx = Math.min(440, e.vw * 0.34);
-    const rz = 320;
+    const mob = e.vw < 900;
+    const rx = Math.min(440, e.vw * (mob ? 0.36 : 0.34));
+    const rz = mob ? 190 : 320;
     const baseAngle = p * Math.PI * 2;
     let apexIdx = 0;
     let maxCos = -2;
@@ -130,7 +132,7 @@ function buildS12(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
 
       const tx = rx * sinT;
       const tz = rz * cosT;
-      const ty = rx * 0.24 * sinT - cosT * 42;
+      const ty = rx * 0.24 * sinT - cosT * (mob ? 28 : 42);
       const depth = (cosT + 1) * 0.5; // 0 back .. 1 front apex
       const k = 0.62 + depth * 0.44;
       // Gently face viewer at apex (rotY approaches 0 as cosT -> 1)
@@ -192,9 +194,10 @@ function buildS13(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   pin(e, stage, () => Math.round(e.vh * 2.9), (p) => {
     const n = steps.length;
     const prog = p * (n - 1);
-    const dxStep = 230;
-    const dyStep = -115;
-    const dzStep = -75;
+    const mob = e.vw < 900;
+    const dxStep = mob ? 145 : 230;
+    const dyStep = mob ? -76 : -115;
+    const dzStep = mob ? -52 : -75;
 
     // Camera climbs along the isometric staircase
     const camX = -prog * dxStep;
@@ -290,16 +293,22 @@ function buildS14(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   });
 
   e.subscribe((eng) => {
-    if (!eng.isOn(el) || eng.vw < 900 || !eng.motion) return;
-    const targetL = (0.5 - scrollP) * 280;
-    const targetR = (scrollP - 0.5) * 320;
+    if (!eng.isOn(el) || !eng.motion) return;
+    const mob = eng.vw < 900;
+    const targetL = (0.5 - scrollP) * (mob ? 130 : 280);
+    const targetR = (scrollP - 0.5) * (mob ? 160 : 320);
     // Decelerate stream smoothly when hovered so reader can inspect portraits effortlessly
     const kL = hoverL ? 0.025 : 0.12;
     const kR = hoverR ? 0.025 : 0.12;
     offL += (targetL - offL) * kL;
     offR += (targetR - offR) * kR;
-    leftStream.style.transform = `translate3d(0,${offL.toFixed(1)}px,0)`;
-    rightStream.style.transform = `translate3d(0,${offR.toFixed(1)}px,0)`;
+    if (mob) {
+      leftStream.style.transform = `translate3d(${offL.toFixed(1)}px,0,0)`;
+      rightStream.style.transform = `translate3d(${offR.toFixed(1)}px,0,0)`;
+    } else {
+      leftStream.style.transform = `translate3d(0,${offL.toFixed(1)}px,0)`;
+      rightStream.style.transform = `translate3d(0,${offR.toFixed(1)}px,0)`;
+    }
   });
 
   e.cull(el, [center, leftStream, rightStream, ...leftFrames, ...rightFrames]);
@@ -364,12 +373,13 @@ function buildS15(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   pin(e, stage, () => Math.round(e.vh * 2.5), (p) => {
     const converge = ease(clamp(p / 0.58));
     const rem = 1 - converge;
+    const scM = e.vw < 900 ? 0.42 : 1;
 
     cards.forEach((c, i) => {
       const s = scatter[i];
-      const tx = s.x * rem;
-      const ty = s.y * rem;
-      const tz = s.z * rem;
+      const tx = s.x * scM * rem;
+      const ty = s.y * scM * rem;
+      const tz = s.z * scM * rem;
       const sc = 0.8 + converge * 0.2;
       c.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,${tz.toFixed(1)}px) rotateX(${(s.rx * rem).toFixed(1)}deg) rotateY(${(s.ry * rem).toFixed(1)}deg) rotateZ(${(s.rz * rem).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
       c.style.opacity = (0.42 + converge * 0.58).toFixed(3);
