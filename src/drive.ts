@@ -101,7 +101,10 @@ export class GoogleDriveClient {
     const q = encodeURIComponent(qParts.join(' and '));
     const useToken = write || Boolean(this.auth.token);
     const url = this.withKey(`${DRIVE_API}?q=${q}&fields=files(id,name)&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true`, useToken);
-    const res = await fetch(url, { headers: await this.authHeaders(write) });
+    const res = await fetch(url, {
+      headers: await this.authHeaders(write),
+      referrerPolicy: 'no-referrer-when-downgrade',
+    });
     if (!res.ok) throw await this.explainError('Drive list lỗi', res);
     const data = (await res.json()) as { files?: { id: string }[] };
     return data.files?.[0]?.id ?? null;
@@ -139,7 +142,7 @@ export class GoogleDriveClient {
           parents: [parent],
         }),
       });
-      if (!res.ok) throw new Error(`Không tạo được thư mục ${part} (${res.status})`);
+      if (!res.ok) throw await this.explainError(`Không tạo được thư mục ${part}`, res);
       const created = (await res.json()) as { id: string };
       this.folderCache.set(key, created.id);
       parent = created.id;
@@ -155,8 +158,12 @@ export class GoogleDriveClient {
     if (!id) return null;
     const useToken = Boolean(this.auth.token);
     const url = this.withKey(`${DRIVE_API}/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, useToken);
-    const res = await fetch(url, { headers: await this.authHeaders(false), cache: 'no-store' });
-    if (!res.ok) throw new Error(`Không đọc được manifest trên Drive (${res.status})`);
+    const res = await fetch(url, {
+      headers: await this.authHeaders(false),
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer-when-downgrade',
+    });
+    if (!res.ok) throw await this.explainError('Không đọc được manifest trên Drive', res);
     return (await res.json()) as DriveManifest;
   }
 

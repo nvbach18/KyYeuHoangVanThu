@@ -53,11 +53,11 @@ function buildS01(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       const local = ease(clamp((p - i * 0.065) / 0.45));
       const dx = ((t.sx + (t.ex - t.sx) * local) / 100) * w;
       const dy = ((t.sy + (t.ey - t.sy) * local) / 100) * h;
-      const dz = local * t.ez;
+      const dz = (cards.length - 1 - i) * 28 + local * t.ez;
       const rot = t.sr + (t.er - t.sr) * local;
-      const tilt = Math.sin(local * Math.PI) * 16;
+      const tilt = Math.sin(local * Math.PI) * 5;
       const sc = 1 - local * 0.14;
-      card.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${dz.toFixed(1)}px) rotate3d(0.25,0.4,1,${rot.toFixed(1)}deg) rotateX(${tilt.toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+      card.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${dz.toFixed(1)}px) rotateZ(${rot.toFixed(1)}deg) rotateX(${tilt.toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
     });
     const rev = ease(clamp((p - 0.12) / 0.65));
     const psc = 0.86 + rev * 0.14;
