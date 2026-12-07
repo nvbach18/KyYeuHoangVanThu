@@ -73,8 +73,8 @@ function buildS01(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       m.row2 = m.row + ch + gap;
       const needW = Math.max(pw, 2 * cw + gap) + 20;
       const needH = 2 * (m.row2 + ch / 2) + 20;
-      const availW = sw - 34; // reserve slim left Mạch Nguồn thread
-      const availH = sh - 20;
+      const availW = sw - 16;
+      const availH = sh - 46; // breathing room for top horizontal timeline
       m.k = Math.min(1, availW / needW, availH / needH);
     } else {
       const gap = Math.max(16, Math.min(28, sw * 0.018));
