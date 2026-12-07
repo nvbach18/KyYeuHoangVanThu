@@ -1,3 +1,4 @@
+import gsap from 'gsap';
 import { loadConfig, saveRuntimeConfig, type AdminAuth } from './auth';
 import { CHAPTERS, FRAME, FRAMES, SECTIONS } from './data';
 import { clamp, ease, pin, type Engine } from './engine';
@@ -786,11 +787,14 @@ export function mountLightbox(
     </div>
   `;
 
+  const backdropEl = lb.querySelector<HTMLElement>('.lb-backdrop')!;
+  const shellEl = lb.querySelector<HTMLElement>('.lb-shell')!;
   const codeEl = lb.querySelector<HTMLElement>('#lb-code')!;
   const stageEl = lb.querySelector<HTMLElement>('#lb-stage')!;
   const capEl = lb.querySelector<HTMLElement>('#lb-cap')!;
   const subEl = lb.querySelector<HTMLElement>('#lb-sub')!;
   let curIdx = -1;
+  let isClosing = false;
 
   const stopVideo = () => {
     const vid = stageEl.querySelector('video');
@@ -800,7 +804,38 @@ export function mountLightbox(
     }
   };
 
-  const render = (idx: number) => {
+  const resetImgZoom = () => {
+    const img = stageEl.querySelector<HTMLImageElement>('img');
+    if (!img) return;
+    img.classList.remove('is-zoomed');
+    img.style.transform = '';
+    img.style.transformOrigin = '50% 50%';
+  };
+
+  const getOriginDelta = (id: string) => {
+    const srcEl = document.querySelector<HTMLElement>(`.frame[data-frame-id="${id}"] .f-stage`);
+    const dw = shellEl.offsetWidth || Math.min(1040, window.innerWidth * 0.92);
+    const dh = shellEl.offsetHeight || window.innerHeight * 0.8;
+    if (srcEl) {
+      const r = srcEl.getBoundingClientRect();
+      const visible =
+        r.width > 10 &&
+        r.height > 10 &&
+        r.bottom > 0 &&
+        r.top < window.innerHeight &&
+        r.right > 0 &&
+        r.left < window.innerWidth;
+      if (visible) {
+        const dx = r.left + r.width / 2 - window.innerWidth / 2;
+        const dy = r.top + r.height / 2 - window.innerHeight / 2;
+        const scale = clamp(Math.min(r.width / dw, r.height / dh), 0.16, 0.85);
+        return { x: dx, y: dy, scale };
+      }
+    }
+    return { x: 0, y: 0, scale: 0.22 };
+  };
+
+  const render = (idx: number, animateSwitch = false) => {
     stopVideo();
     curIdx = (idx + FRAMES.length) % FRAMES.length;
     const cfg = FRAMES[curIdx];
@@ -813,33 +848,104 @@ export function mountLightbox(
       stageEl.innerHTML = `<video src="${url}" controls autoplay playsinline></video>`;
     } else if (url) {
       stageEl.innerHTML = `<img src="${url}" alt="${esc(capEl.textContent || '')}" referrerpolicy="no-referrer" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`;
+      const img = stageEl.querySelector<HTMLImageElement>('img')!;
+      img.addEventListener('click', (ev) => {
+        if (img.classList.contains('is-zoomed')) {
+          resetImgZoom();
+          return;
+        }
+        const rect = img.getBoundingClientRect();
+        const ox = clamp(((ev.clientX - rect.left) / (rect.width || 1)) * 100, 10, 90);
+        const oy = clamp(((ev.clientY - rect.top) / (rect.height || 1)) * 100, 10, 90);
+        img.style.transformOrigin = `${ox.toFixed(1)}% ${oy.toFixed(1)}%`;
+        img.classList.add('is-zoomed');
+        img.style.transform = 'scale(1.85)';
+      });
     } else {
       stageEl.innerHTML = `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Tư liệu đang được Ban Biên Tập số hóa</span></div>`;
+    }
+    if (animateSwitch && e.motion) {
+      const media = stageEl.firstElementChild as HTMLElement | null;
+      if (media) {
+        gsap.fromTo(
+          media,
+          { scale: 0.88, force3D: true },
+          { scale: 1, duration: 0.3, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+        );
+      }
     }
   };
 
   const open = (id: string) => {
     const idx = FRAMES.findIndex((f) => f.id === id);
     if (idx < 0) return;
-    render(idx);
+    isClosing = false;
+    gsap.killTweensOf([shellEl, backdropEl]);
+    lb.style.pointerEvents = '';
+    render(idx, false);
     lb.classList.add('is-open');
     lb.setAttribute('aria-hidden', 'false');
     e.lenis?.stop();
+
+    if (e.motion) {
+      const from = getOriginDelta(id);
+      gsap.fromTo(
+        backdropEl,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.34, ease: 'power2.out', overwrite: true },
+      );
+      gsap.fromTo(
+        shellEl,
+        { x: from.x, y: from.y, scale: from.scale, force3D: true },
+        { x: 0, y: 0, scale: 1, duration: 0.44, ease: 'power3.out', force3D: true, overwrite: true },
+      );
+    } else {
+      gsap.set(backdropEl, { opacity: 1 });
+      gsap.set(shellEl, { x: 0, y: 0, scale: 1 });
+    }
+  };
+
+  const finishClose = () => {
+    lb.classList.remove('is-open');
+    lb.setAttribute('aria-hidden', 'true');
+    lb.style.pointerEvents = '';
+    gsap.set(shellEl, { clearProps: 'transform' });
+    isClosing = false;
+    e.lenis?.start();
   };
 
   const close = () => {
-    if (curIdx < 0) return;
+    if (curIdx < 0 || isClosing) return;
+    const closingId = FRAMES[curIdx].id;
+    resetImgZoom();
     stopVideo();
     curIdx = -1;
-    lb.classList.remove('is-open');
-    lb.setAttribute('aria-hidden', 'true');
-    e.lenis?.start();
+    isClosing = true;
+    lb.style.pointerEvents = 'none';
+
+    if (e.motion) {
+      const to = getOriginDelta(closingId);
+      gsap.to(backdropEl, { opacity: 0, duration: 0.3, ease: 'power2.inOut', overwrite: true });
+      gsap.to(shellEl, {
+        x: to.x,
+        y: to.y,
+        scale: to.scale,
+        duration: 0.34,
+        ease: 'power2.inOut',
+        force3D: true,
+        overwrite: true,
+        onComplete: finishClose,
+      });
+    } else {
+      gsap.set(backdropEl, { opacity: 0 });
+      finishClose();
+    }
   };
 
   lb.querySelector('.lb-backdrop')!.addEventListener('click', close);
   lb.querySelector('#lb-close')!.addEventListener('click', close);
-  lb.querySelector('#lb-prev')!.addEventListener('click', () => render(curIdx - 1));
-  lb.querySelector('#lb-next')!.addEventListener('click', () => render(curIdx + 1));
+  lb.querySelector('#lb-prev')!.addEventListener('click', () => render(curIdx - 1, true));
+  lb.querySelector('#lb-next')!.addEventListener('click', () => render(curIdx + 1, true));
   lb.querySelector('#lb-edit')!.addEventListener('click', () => {
     const id = FRAMES[curIdx]?.id;
     close();
@@ -849,8 +955,8 @@ export function mountLightbox(
   window.addEventListener('keydown', (ev) => {
     if (curIdx < 0) return;
     if (ev.key === 'Escape') close();
-    else if (ev.key === 'ArrowLeft') render(curIdx - 1);
-    else if (ev.key === 'ArrowRight') render(curIdx + 1);
+    else if (ev.key === 'ArrowLeft') render(curIdx - 1, true);
+    else if (ev.key === 'ArrowRight') render(curIdx + 1, true);
   });
 
   return { open, close };
