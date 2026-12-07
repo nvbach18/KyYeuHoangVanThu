@@ -15,43 +15,79 @@
 
 /* ---------- S01: Cut-Paper Desk Excavation ---------- */
 .s01-desk {
+  --s01-w: clamp(120px, min(11vw, calc(34vh - 84px)), 210px);
   position: relative;
   width: 100%;
   height: 100%;
-  perspective: 1400px;
   display: grid;
   place-items: center;
+}
+.s01-desk::before {
+  /* Soft desk-lamp pool behind the plaque */
+  content: '';
+  position: absolute;
+  inset: 8% 14%;
+  background: radial-gradient(ellipse at center, rgba(255, 248, 232, 0.75) 0%, rgba(255, 248, 232, 0) 62%);
+  pointer-events: none;
 }
 .s01-plaque {
   position: relative;
   z-index: 1;
-  width: min(520px, 76vw);
-  padding: 36px 32px;
+  width: clamp(230px, 22vw, 320px);
+  padding: 22px 26px 24px;
   text-align: center;
-  background: rgba(239, 227, 204, 0.96);
-  border: 2px solid var(--c1-brass);
-  box-shadow: 0 24px 54px rgba(56, 35, 21, 0.16);
+  background: #F7EDDA;
+  border: 1px solid var(--c1-brass);
+  outline: 1px solid rgba(140, 98, 25, 0.35);
+  outline-offset: -7px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 22px 48px rgba(56, 35, 21, 0.14);
+}
+.s01-over {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--f-ch1-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--c1-muted);
+  padding-bottom: 10px;
+  border-bottom: 1px dashed rgba(140, 98, 25, 0.35);
 }
 .s01-year {
   display: block;
+  margin-top: 12px;
   font-family: var(--f-ch1-display);
   font-weight: 800;
-  font-size: clamp(54px, 8vw, 96px);
-  line-height: 0.95;
+  font-size: clamp(56px, 6.4vw, 88px);
+  line-height: 0.92;
+  letter-spacing: -0.02em;
   color: var(--c1-brass-lo);
 }
+.s01-rule {
+  display: block;
+  width: 44px;
+  height: 2px;
+  margin: 14px auto 12px;
+  background: var(--c1-brass);
+}
 .s01-name {
-  margin-top: 8px;
   font-family: var(--f-ch1-display);
   font-weight: 800;
-  font-size: clamp(16px, 2vw, 22px);
-  letter-spacing: 0.06em;
+  font-size: clamp(17px, 1.6vw, 21px);
+  line-height: 1.2;
   color: var(--c1-ink);
 }
+.s01-arrow {
+  margin-top: 4px;
+  font-family: var(--f-ch1-display);
+  font-weight: 600;
+  font-size: clamp(13px, 1.1vw, 15px);
+  color: var(--c1-brass-lo);
+}
 .s01-sub {
-  margin-top: 8px;
+  margin-top: 12px;
   font-family: var(--f-ch1-mono);
-  font-size: 11px;
+  font-size: 9.5px;
+  line-height: 1.5;
   letter-spacing: 0.12em;
   color: var(--c1-muted);
 }
@@ -61,13 +97,26 @@
   z-index: 2;
   display: grid;
   place-items: center;
-  transform-style: preserve-3d;
   pointer-events: none;
 }
 .s01-card {
   position: absolute;
-  width: clamp(200px, 19vw, 270px);
+  width: var(--s01-w);
   pointer-events: auto;
+}
+.s01-card .f-stage { aspect-ratio: 4 / 5; }
+.s01-card .f-empty { justify-content: flex-start; padding: 10px; }
+.s01-card .f-e-bot { display: none; }
+.s01-card .f-e-mid { margin: auto 0; }
+.s01-card .f-e-num { font-size: clamp(30px, 3.4vw, 44px); margin-bottom: 8px; }
+.s01-card .f-e-hint { font-size: 8.5px; line-height: 1.45; letter-spacing: 0.06em; padding: 3px 6px; max-width: 86%; text-wrap: balance; }
+.s01-card .f-stamp { font-size: 9px; }
+.s01-card .f-cap {
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* ---------- S02: 35mm Filmstrip & Optical Brass Loupe ---------- */

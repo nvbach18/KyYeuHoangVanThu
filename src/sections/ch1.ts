@@ -14,9 +14,12 @@ function buildS01(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   stage.innerHTML = `
     <div class="s01-desk">
       <div class="s01-plaque gpu">
+        <div class="s01-over"><span>HỒ SƠ LƯU TRỮ</span><span>Nº 001</span></div>
         <span class="s01-year">1967</span>
-        <div class="s01-name">CẤP III VIỆT-BA B → THPT HOÀNG VĂN THỤ</div>
-        <div class="s01-sub">QUYẾT ĐỊNH THÀNH LẬP · KHỞI NGUỒN MẠCH KÝ ỨC 60 NĂM</div>
+        <span class="s01-rule" aria-hidden="true"></span>
+        <div class="s01-name">Cấp III Việt-Ba B</div>
+        <div class="s01-arrow">→ THPT Hoàng Văn Thụ</div>
+        <div class="s01-sub">QUYẾT ĐỊNH THÀNH LẬP TRƯỜNG</div>
       </div>
       <div class="s01-pile"></div>
     </div>
@@ -24,16 +27,18 @@ function buildS01(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   const plaque = stage.querySelector<HTMLElement>('.s01-plaque')!;
   const pile = stage.querySelector<HTMLElement>('.s01-pile')!;
 
-  // Start clustered over the desk center, peel outward along radial archival vectors
-  const targets = [
-    { sx: -22, sy: -16, sr: -7, ex: -37, ey: -26, er: -12, ez: 30 },
-    { sx: 18, sy: -14, sr: 6, ex: 36, ey: -25, er: 11, ez: 40 },
-    { sx: -16, sy: 14, sr: 5, ex: -38, ey: 24, er: -9, ez: 35 },
-    { sx: 20, sy: 16, sr: -6, ex: 37, ey: 25, er: 10, ez: 45 },
-    { sx: -8, sy: -20, sr: -3, ex: -14, ey: -31, er: -5, ez: 25 },
-    { sx: 10, sy: -18, sr: 4, ex: 15, ey: -31, er: 6, ez: 30 },
-    { sx: -10, sy: 18, sr: 3, ex: -15, ey: 30, er: 5, ez: 20 },
-    { sx: 8, sy: 20, sr: -4, ex: 15, ey: 30, er: -6, ez: 25 },
+  // Hand-laid pile: small offsets & rotations while stacked over the plaque
+  const pileJit = [
+    { x: -6, y: -4, r: -4 }, { x: 8, y: 3, r: 3.5 }, { x: -4, y: 6, r: 2 }, { x: 5, y: -6, r: -2.5 },
+    { x: -9, y: 2, r: 5 }, { x: 3, y: 8, r: -5 }, { x: 7, y: -2, r: 1.5 }, { x: -2, y: -8, r: -1 },
+  ];
+  // Final slot (column: -2 outer-left … +2 outer-right, row: -1 top / +1 bottom) + resting rotation.
+  // Interleaved left/right so the reveal stays balanced.
+  const slots = [
+    { c: -1, r: -1, rot: -1.6, jy: 0 }, { c: 1, r: -1, rot: 1.4, jy: 0 },
+    { c: -1, r: 1, rot: 1.1, jy: 0 }, { c: 1, r: 1, rot: -1.2, jy: 0 },
+    { c: -2, r: -1, rot: 2.0, jy: 1 }, { c: 2, r: -1, rot: -1.8, jy: 1 },
+    { c: -2, r: 1, rot: -1.4, jy: 1 }, { c: 2, r: 1, rot: 1.7, jy: 1 },
   ];
 
   const cards = sec.frames.map((cfg, i) => {
@@ -45,25 +50,46 @@ function buildS01(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
 
   el.appendChild(stage);
 
+  // Layout metrics are measured only on refresh (never inside the scroll loop)
+  const m = { inner: 0, outer: 0, row: 0, stag: 0, k: 1 };
+  const measure = () => {
+    const sw = stage.clientWidth;
+    const sh = stage.clientHeight;
+    const cw = cards[0].offsetWidth;
+    const ch = Math.max(...cards.map((c) => c.offsetHeight));
+    const pw = plaque.offsetWidth;
+    const gap = Math.max(16, Math.min(28, sw * 0.018));
+    m.inner = pw / 2 + gap * 1.5 + cw / 2;
+    m.outer = m.inner + cw + gap;
+    m.row = ch / 2 + gap / 2;
+    m.stag = Math.min(22, gap);
+    const needW = 2 * (m.outer + cw / 2) + 24;
+    const needH = 2 * (m.row + ch / 2 + m.stag) + 24;
+    // Keep clear of the left "Mạch Nguồn" thread and the right chapter rail (symmetric)
+    const availW = sw - 2 * 128;
+    m.k = Math.min(1, availW / needW, sh / needH);
+  };
+
   pin(e, stage, () => Math.round(e.vh * 2.1), (p) => {
-    const w = e.vw;
-    const h = e.vh;
     cards.forEach((card, i) => {
-      const t = targets[i];
-      const local = ease(clamp((p - i * 0.065) / 0.45));
-      const dx = ((t.sx + (t.ex - t.sx) * local) / 100) * w;
-      const dy = ((t.sy + (t.ey - t.sy) * local) / 100) * h;
-      const dz = (cards.length - 1 - i) * 28 + local * t.ez;
-      const rot = t.sr + (t.er - t.sr) * local;
-      const tilt = Math.sin(local * Math.PI) * 5;
-      const sc = 1 - local * 0.14;
-      card.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,${dz.toFixed(1)}px) rotateZ(${rot.toFixed(1)}deg) rotateX(${tilt.toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+      const j = pileJit[i];
+      const s = slots[i];
+      const local = ease(clamp((p - i * 0.055) / 0.42));
+      const ex = Math.sign(s.c) * (Math.abs(s.c) === 2 ? m.outer : m.inner) * m.k;
+      const ey = (s.r * m.row + s.jy * m.stag) * m.k;
+      const dx = j.x + (ex - j.x) * local;
+      const dy = j.y + (ey - j.y) * local;
+      const rot = j.r + (s.rot - j.r) * local;
+      // Paper lifts slightly while in flight, then settles flat on the desk
+      const lift = Math.sin(local * Math.PI) * 0.045;
+      const sc = (1.06 + (m.k - 1.06) * local) + lift;
+      card.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
     });
-    const rev = ease(clamp((p - 0.12) / 0.65));
-    const psc = 0.86 + rev * 0.14;
-    plaque.style.transform = `translate3d(0,0,${(rev * 40).toFixed(1)}px) scale3d(${psc.toFixed(3)},${psc.toFixed(3)},1)`;
-    plaque.style.opacity = (0.28 + rev * 0.72).toFixed(3);
-  });
+    const rev = ease(clamp((p - 0.08) / 0.55));
+    const psc = 0.92 + rev * 0.08;
+    plaque.style.transform = `translate3d(0,${((1 - rev) * 14).toFixed(1)}px,0) scale(${(psc * m.k).toFixed(3)})`;
+    plaque.style.opacity = (0.2 + rev * 0.8).toFixed(3);
+  }, measure);
 
   e.cull(el, [plaque, ...cards]);
   return el;
