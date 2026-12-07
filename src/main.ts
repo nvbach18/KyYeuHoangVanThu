@@ -1,22 +1,24 @@
 import './styles/base.css';
 import './styles/sections.css';
 
-import { FRAMES, SECTION } from './data';
+import { AdminAuth } from './auth';
+import { FRAME, FRAMES, SECTION } from './data';
 import { Engine, ScrollTrigger } from './engine';
 import type { FrameView } from './frame';
 import { buildChapter1 } from './sections/ch1';
 import { buildChapter2 } from './sections/ch2';
 import { buildChapter3 } from './sections/ch3';
 import { buildBridge12, buildBridge23, makeFactory } from './sections/shared';
-import { DEFAULT_META, LocalIndexedDBProvider, type Meta, type Rec, type RecPatch } from './storage';
+import { DEFAULT_META, HybridMemoryStorage, type MediaKind, type Meta, type Rec, type RecPatch } from './storage';
 import { mountThread } from './thread';
-import { buildPrologue, mountLightbox, mountRail, mountStudio, type StudioCtrl } from './ui';
+import { buildPrologue, mountAdminModal, mountLightbox, mountRail, mountStudio, type StudioCtrl } from './ui';
 
 declare global {
   interface Window {
     __MEMORY_BOOK__?: {
       engine: Engine;
-      provider: LocalIndexedDBProvider;
+      auth: AdminAuth;
+      provider: HybridMemoryStorage;
       totalFrames: number;
       populated: () => number;
       setExhibition: (on: boolean) => void;
@@ -26,51 +28,75 @@ declare global {
 }
 
 async function boot() {
-  const provider = new LocalIndexedDBProvider();
+  const auth = new AdminAuth();
+  const provider = new HybridMemoryStorage(auth);
   await provider.init();
 
-  const records = await provider.all();
+  let records = await provider.all();
   let meta: Meta = await provider.meta().catch(() => ({ ...DEFAULT_META }));
 
   const engine = new Engine();
   const views = new Map<string, FrameView>();
   let studio!: StudioCtrl;
   let lightbox!: ReturnType<typeof mountLightbox>;
+  let adminModal!: ReturnType<typeof mountAdminModal>;
 
   const getUrl = (id: string) => {
     const r = records.get(id);
     return r ? provider.url(r) : null;
   };
 
+  const getKind = (id: string): MediaKind => {
+    const r = records.get(id);
+    return r ? provider.mediaKind(r) : 'image';
+  };
+
   const applyFrame = (id: string) => {
     const v = views.get(id);
     if (!v) return;
     const r = records.get(id) ?? null;
-    v.apply(r, r ? provider.url(r) : null);
+    v.apply(r, r ? provider.url(r) : null, r ? provider.mediaKind(r) : 'image');
+  };
+
+  const hydrateAll = () => {
+    for (const cfg of FRAMES) applyFrame(cfg.id);
+    prologue.applyMeta(meta);
+    studio.refreshCounts();
   };
 
   const populatedCount = () => {
     let n = 0;
-    for (const r of records.values()) if (r.blob) n++;
+    for (const r of records.values()) if (r.blob || r.driveFileId) n++;
     return n;
   };
 
+  const folderForFrame = (id: string) => {
+    const cfg = FRAME.get(id);
+    const sec = cfg ? SECTION.get(cfg.sec) : undefined;
+    return sec?.drive || 'Uploads';
+  };
+
   const onUpload = async (id: string, file: File) => {
-    const rec = await provider.put(id, file);
+    if (!auth.isAdmin) return;
+    const rec = await provider.put(id, file, folderForFrame(id), `${id}_${file.name}`);
     records.set(id, rec);
     applyFrame(id);
     studio.refreshCounts();
   };
 
   const onBatchUpload = async (secId: string, files: File[]) => {
+    if (!auth.isAdmin) return;
     const sec = SECTION.get(secId);
     if (!sec) return;
-    const emptyIds = sec.frames.filter((f) => !records.get(f.id)?.blob).map((f) => f.id);
+    const emptyIds = sec.frames.filter((f) => {
+      const r = records.get(f.id);
+      return !r?.blob && !r?.driveFileId;
+    }).map((f) => f.id);
     const allIds = sec.frames.map((f) => f.id);
     const queue = [...emptyIds, ...allIds.filter((id) => !emptyIds.includes(id))];
     for (let i = 0; i < files.length && i < queue.length; i++) {
       const id = queue[i];
-      const rec = await provider.put(id, files[i]);
+      const rec = await provider.put(id, files[i], sec.drive, `${id}_${files[i].name}`);
       records.set(id, rec);
       applyFrame(id);
     }
@@ -78,12 +104,14 @@ async function boot() {
   };
 
   const onPatch = async (id: string, patch: RecPatch) => {
+    if (!auth.isAdmin) return;
     const rec = await provider.patch(id, patch);
     records.set(id, rec);
     applyFrame(id);
   };
 
   const onClear = async (id: string) => {
+    if (!auth.isAdmin) return;
     const rec = await provider.clear(id);
     if (rec) records.set(id, rec);
     else records.delete(id);
@@ -97,12 +125,18 @@ async function boot() {
       edit: (id) => studio.openInspector(id),
       open: (id) => lightbox.open(id),
       isExhibition: () => studio.isExhibition(),
+      isAdmin: () => auth.isAdmin,
     },
     views,
   );
 
   const root = document.getElementById('root')!;
-  const prologue = buildPrologue(engine, meta, () => studio.openCoverTab());
+  const prologue = buildPrologue(
+    engine,
+    meta,
+    () => studio.openCoverTab(),
+    () => adminModal.open(),
+  );
   root.appendChild(prologue.el);
   root.appendChild(buildChapter1(engine, mk));
   root.appendChild(buildBridge12(engine));
@@ -111,21 +145,44 @@ async function boot() {
   root.appendChild(buildChapter3(engine, mk));
 
   const onSaveMeta = async (patch: Partial<Meta>) => {
+    if (!auth.isAdmin) return;
     meta = await provider.saveMeta(patch);
     prologue.applyMeta(meta);
   };
 
+  const pullAndHydrate = async () => {
+    await provider.pullFromDrive();
+    records = await provider.all();
+    meta = await provider.meta();
+    hydrateAll();
+  };
+
   lightbox = mountLightbox(
     engine,
-    (id) => ({ rec: records.get(id) ?? null, url: getUrl(id) }),
+    (id) => ({ rec: records.get(id) ?? null, url: getUrl(id), kind: getKind(id) }),
     (id) => studio.openInspector(id),
+  );
+
+  adminModal = mountAdminModal(
+    engine,
+    auth,
+    async () => {
+      studio.refreshAuth();
+      await pullAndHydrate();
+    },
+    async () => {
+      provider.drive.resetCaches();
+      studio.refreshAuth();
+      await pullAndHydrate();
+    },
   );
 
   studio = mountStudio({
     engine,
-    provider,
+    auth,
     getRec: (id): Rec | null => records.get(id) ?? null,
     getUrl,
+    getKind,
     getMeta: () => meta,
     populatedCount,
     onUpload,
@@ -133,14 +190,25 @@ async function boot() {
     onPatch,
     onClear,
     onSaveMeta,
+    onSyncNow: async () => {
+      await provider.syncManifestNow();
+    },
+    onPullNow: pullAndHydrate,
+    onSignOut: () => {
+      auth.signOut();
+      studio.refreshAuth();
+    },
+    onOpenAdminModal: () => adminModal.open(),
     onExhibitionChange: () => {},
   });
+
+  auth.onChange(() => studio.refreshAuth());
+  provider.onStatus((st) => studio.setSyncStatus(st));
 
   mountRail(engine);
   mountThread(engine);
 
-  for (const cfg of FRAMES) applyFrame(cfg.id);
-  studio.refreshCounts();
+  hydrateAll();
 
   engine.start();
   document.fonts.ready.then(() => {
@@ -149,6 +217,7 @@ async function boot() {
 
   window.__MEMORY_BOOK__ = {
     engine,
+    auth,
     provider,
     totalFrames: FRAMES.length,
     populated: populatedCount,

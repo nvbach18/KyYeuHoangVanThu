@@ -1,0 +1,248 @@
+import type { AdminAuth } from './auth';
+import type { Meta } from './storage';
+
+const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
+const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const MANIFEST_NAME = 'memory-book-manifest.json';
+
+export interface DriveFrameEntry {
+  fileId?: string;
+  mimeType?: string;
+  mediaKind?: 'image' | 'video';
+  fileName?: string;
+  caption?: string;
+  place?: string;
+  date?: string;
+  fx: number;
+  fy: number;
+  at: number;
+}
+
+export interface DriveManifest {
+  version: 2;
+  updatedAt: number;
+  updatedBy?: string;
+  meta: Meta;
+  frames: Record<string, DriveFrameEntry>;
+}
+
+const escQ = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+export class GoogleDriveClient {
+  private folderCache = new Map<string, string>();
+  private manifestId: string | null = null;
+
+  constructor(private auth: AdminAuth) {}
+
+  get folderId(): string {
+    return this.auth.config.folderId;
+  }
+
+  get apiKey(): string {
+    return this.auth.config.apiKey;
+  }
+
+  get canReadPublic(): boolean {
+    return Boolean(this.folderId && (this.apiKey || this.auth.token));
+  }
+
+  get canWrite(): boolean {
+    return Boolean(this.folderId && this.auth.session?.mode === 'google');
+  }
+
+  resetCaches() {
+    this.folderCache.clear();
+    this.manifestId = null;
+  }
+
+  /** Build a direct media URL for public/viewer display from a Drive file ID. */
+  mediaUrl(fileId: string, kind: 'image' | 'video' = 'image'): string {
+    if (this.apiKey) {
+      return `${DRIVE_API}/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(this.apiKey)}`;
+    }
+    if (kind === 'image') {
+      return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`;
+    }
+    return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+  }
+
+  private async authHeaders(write = false): Promise<HeadersInit> {
+    if (write) {
+      const tok = await this.auth.ensureToken();
+      return { Authorization: `Bearer ${tok}` };
+    }
+    const tok = this.auth.token;
+    return tok ? { Authorization: `Bearer ${tok}` } : {};
+  }
+
+  private withKey(url: string, useToken: boolean): string {
+    if (useToken || !this.apiKey) return url;
+    return `${url}${url.includes('?') ? '&' : '?'}key=${encodeURIComponent(this.apiKey)}`;
+  }
+
+  /** Find a file or folder by exact name inside a parent folder. */
+  private async findByName(parentId: string, name: string, mimeType?: string, write = false): Promise<string | null> {
+    const qParts = [`'${escQ(parentId)}' in parents`, `name = '${escQ(name)}'`, 'trashed = false'];
+    if (mimeType) qParts.push(`mimeType = '${escQ(mimeType)}'`);
+    const q = encodeURIComponent(qParts.join(' and '));
+    const useToken = write || Boolean(this.auth.token);
+    const url = this.withKey(`${DRIVE_API}?q=${q}&fields=files(id,name)&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true`, useToken);
+    const res = await fetch(url, { headers: await this.authHeaders(write) });
+    if (!res.ok) throw new Error(`Drive list lỗi (${res.status}): ${await res.text()}`);
+    const data = (await res.json()) as { files?: { id: string }[] };
+    return data.files?.[0]?.id ?? null;
+  }
+
+  /** Ensure nested folder path (e.g. Chapter1_KhoiNguon/Section01) exists under the root folder. */
+  async ensureSubfolder(relPath: string): Promise<string> {
+    if (!this.folderId) throw new Error('Chưa cấu hình ID thư mục Google Drive.');
+    const parts = relPath.split('/').filter(Boolean);
+    let parent = this.folderId;
+    let key = parent;
+
+    for (const part of parts) {
+      key += `/${part}`;
+      const cached = this.folderCache.get(key);
+      if (cached) {
+        parent = cached;
+        continue;
+      }
+      const existing = await this.findByName(parent, part, 'application/vnd.google-apps.folder', true);
+      if (existing) {
+        this.folderCache.set(key, existing);
+        parent = existing;
+        continue;
+      }
+      const res = await fetch(`${DRIVE_API}?fields=id&supportsAllDrives=true`, {
+        method: 'POST',
+        headers: {
+          ...(await this.authHeaders(true)),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: part,
+          mimeType: 'application/vnd.google-apps.folder',
+          parents: [parent],
+        }),
+      });
+      if (!res.ok) throw new Error(`Không tạo được thư mục ${part} (${res.status})`);
+      const created = (await res.json()) as { id: string };
+      this.folderCache.set(key, created.id);
+      parent = created.id;
+    }
+    return parent;
+  }
+
+  /** Load memory-book-manifest.json from the linked Drive folder (works publicly with API Key). */
+  async readManifest(): Promise<DriveManifest | null> {
+    if (!this.canReadPublic) return null;
+    const id = await this.findByName(this.folderId, MANIFEST_NAME, undefined, false);
+    this.manifestId = id;
+    if (!id) return null;
+    const useToken = Boolean(this.auth.token);
+    const url = this.withKey(`${DRIVE_API}/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, useToken);
+    const res = await fetch(url, { headers: await this.authHeaders(false), cache: 'no-store' });
+    if (!res.ok) throw new Error(`Không đọc được manifest trên Drive (${res.status})`);
+    return (await res.json()) as DriveManifest;
+  }
+
+  /** Create or update memory-book-manifest.json inside the linked Drive folder. */
+  async writeManifest(manifest: DriveManifest): Promise<string> {
+    if (!this.folderId) throw new Error('Chưa cấu hình ID thư mục Google Drive.');
+    const headers = await this.authHeaders(true);
+    const payload = JSON.stringify(manifest, null, 2);
+
+    if (!this.manifestId) {
+      this.manifestId = await this.findByName(this.folderId, MANIFEST_NAME, undefined, true);
+    }
+
+    if (this.manifestId) {
+      const res = await fetch(`${DRIVE_UPLOAD}/${encodeURIComponent(this.manifestId)}?uploadType=media&supportsAllDrives=true`, {
+        method: 'PATCH',
+        headers: { ...headers, 'Content-Type': 'application/json; charset=UTF-8' },
+        body: payload,
+      });
+      if (!res.ok) throw new Error(`Lưu manifest lên Drive thất bại (${res.status})`);
+      return this.manifestId;
+    }
+
+    const boundary = `mb_${Date.now()}`;
+    const body =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      JSON.stringify({ name: MANIFEST_NAME, mimeType: 'application/json', parents: [this.folderId] }) +
+      `\r\n--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      payload +
+      `\r\n--${boundary}--`;
+
+    const res = await fetch(`${DRIVE_UPLOAD}?uploadType=multipart&fields=id&supportsAllDrives=true`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body,
+    });
+    if (!res.ok) throw new Error(`Tạo manifest trên Drive thất bại (${res.status})`);
+    const created = (await res.json()) as { id: string };
+    this.manifestId = created.id;
+    await this.makePublicReadable(created.id).catch(() => {});
+    return created.id;
+  }
+
+  /** Upload an image or video to the target Drive subfolder using resumable upload (handles large videos safely). */
+  async uploadMedia(blob: Blob, fileName: string, relFolder: string): Promise<{ fileId: string; mimeType: string }> {
+    const parentId = await this.ensureSubfolder(relFolder);
+    const headers = await this.authHeaders(true);
+    const mimeType = blob.type || 'application/octet-stream';
+
+    const initRes = await fetch(`${DRIVE_UPLOAD}?uploadType=resumable&fields=id&supportsAllDrives=true`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': mimeType,
+        'X-Upload-Content-Length': String(blob.size),
+      },
+      body: JSON.stringify({
+        name: fileName,
+        mimeType,
+        parents: [parentId],
+      }),
+    });
+    if (!initRes.ok) throw new Error(`Khởi tạo tải tệp lên Drive thất bại (${initRes.status})`);
+    const uploadUrl = initRes.headers.get('Location');
+    if (!uploadUrl) throw new Error('Google Drive không trả về URL tải lên.');
+
+    const putRes = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': mimeType },
+      body: blob,
+    });
+    if (!putRes.ok) throw new Error(`Tải tệp lên Drive thất bại (${putRes.status})`);
+    const uploaded = (await putRes.json()) as { id: string };
+    await this.makePublicReadable(uploaded.id).catch(() => {});
+    return { fileId: uploaded.id, mimeType };
+  }
+
+  /** Grant public read-only permission on newly uploaded files so visitors can view without signing in. */
+  async makePublicReadable(fileId: string): Promise<void> {
+    await fetch(`${DRIVE_API}/${encodeURIComponent(fileId)}/permissions?supportsAllDrives=true`, {
+      method: 'POST',
+      headers: {
+        ...(await this.authHeaders(true)),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ role: 'reader', type: 'anyone' }),
+    });
+  }
+
+  /** Move an old replaced/cleared file to trash on Google Drive. */
+  async trashFile(fileId: string): Promise<void> {
+    if (!fileId || !this.canWrite) return;
+    await fetch(`${DRIVE_API}/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
+      method: 'PATCH',
+      headers: {
+        ...(await this.authHeaders(true)),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ trashed: true }),
+    });
+  }
+}

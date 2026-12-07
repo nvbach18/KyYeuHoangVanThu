@@ -1,11 +1,12 @@
 import type { FrameCfg } from './data';
-import type { Rec } from './storage';
+import type { MediaKind, Rec } from './storage';
 
 export interface FrameHandlers {
   upload(id: string, file: File): void;
   edit(id: string): void;
   open(id: string): void;
   isExhibition(): boolean;
+  isAdmin(): boolean;
 }
 
 export interface FrameOpts {
@@ -21,11 +22,13 @@ export interface FrameView {
   cfg: FrameCfg;
   root: HTMLElement;
   scrimEl: HTMLElement | null;
-  apply(rec: Rec | null, url: string | null): void;
+  apply(rec: Rec | null, url: string | null, kind?: MediaKind): void;
 }
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const isAcceptedFile = (f: File) => f.type.startsWith('image/') || f.type.startsWith('video/');
 
 function emptyMarkup(cfg: FrameCfg): string {
   const num = String(cfg.n).padStart(2, '0');
@@ -40,7 +43,8 @@ function emptyMarkup(cfg: FrameCfg): string {
         </div>
         <div class="f-e-mid">
           <span class="f-e-num">${num}</span>
-          <span class="f-e-hint">THẢ HOẶC NHẤP TẢI ẢNH TƯ LIỆU</span>
+          <span class="f-e-hint f-e-hint-admin">THẢ HOẶC NHẤP TẢI ẢNH / VIDEO</span>
+          <span class="f-e-hint f-e-hint-pub">TƯ LIỆU LƯU TRỮ · 1967</span>
         </div>
         <div class="f-e-bot">${esc(cfg.date)} · ${esc(cfg.place)}</div>
       </div>`;
@@ -55,7 +59,8 @@ function emptyMarkup(cfg: FrameCfg): string {
         </div>
         <div class="f-e-mid">
           <span class="f-e-num">${num}</span>
-          <span class="f-e-hint">KÉO THẢ HOẶC NHẤP ĐỂ ĐƯA ẢNH VÀO KHUNG</span>
+          <span class="f-e-hint f-e-hint-admin">KÉO THẢ HOẶC NHẤP TẢI ẢNH / VIDEO</span>
+          <span class="f-e-hint f-e-hint-pub">KHO TƯ LIỆU HOÀNG VĂN THỤ</span>
         </div>
         <div class="f-e-bot">${esc(cfg.place)} — ${esc(cfg.date)}</div>
       </div>`;
@@ -70,7 +75,8 @@ function emptyMarkup(cfg: FrameCfg): string {
       </div>
       <div class="f-e-mid">
         <span class="f-e-num">${num}</span>
-        <span class="f-e-hint">NHẤP HOẶC THẢ KHUNG HÌNH TƯƠNG LAI</span>
+        <span class="f-e-hint f-e-hint-admin">NHẤP HOẶC THẢ ẢNH / VIDEO TƯƠNG LAI</span>
+        <span class="f-e-hint f-e-hint-pub">HỒ SƠ KỶ NIỆM 60 NĂM</span>
       </div>
       <div class="f-e-bot">${esc(cfg.place)} · ${esc(cfg.date)}</div>
     </div>`;
@@ -83,6 +89,7 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   root.dataset.section = cfg.sec;
   root.dataset.chapter = String(cfg.ch);
   root.dataset.has = 'false';
+  root.dataset.kind = 'image';
 
   const tapeHtml = opts.tape ? '<span class="f-tape" aria-hidden="true"></span>' : '';
   const scrimHtml = opts.scrim ? `<span class="f-scrim f-scrim-${opts.scrim} gpu" aria-hidden="true"></span>` : '';
@@ -101,19 +108,22 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
     ${tapeHtml}
     <div class="f-stage">
       <img class="f-img" alt="${esc(cfg.caption)}" decoding="async" loading="lazy" />
+      <video class="f-video" muted loop playsinline preload="metadata"></video>
+      <span class="f-video-badge" aria-hidden="true">▶ VIDEO</span>
       ${emptyMarkup(cfg)}
       ${scrimHtml}
-      <div class="f-tools">
-        <button type="button" class="f-btn f-edit" title="Biên tập thông tin ảnh">Biên tập</button>
-        <button type="button" class="f-btn f-up" title="Tải ảnh lên khung này">Tải ảnh</button>
+      <div class="f-tools admin-only">
+        <button type="button" class="f-btn f-edit" title="Biên tập thông tin tư liệu">Biên tập</button>
+        <button type="button" class="f-btn f-up" title="Tải ảnh hoặc video lên khung này">Tải ảnh/video</button>
       </div>
-      <input class="f-file" type="file" accept="image/*" tabindex="-1" aria-label="Tải ảnh cho ${esc(cfg.fig)}" data-frame-input="${cfg.id}" />
+      <input class="f-file" type="file" accept="image/*,video/*" tabindex="-1" aria-label="Tải ảnh hoặc video cho ${esc(cfg.fig)}" data-frame-input="${cfg.id}" />
     </div>
     ${metaHtml}
   `;
 
   const stage = root.querySelector<HTMLElement>('.f-stage')!;
   const img = root.querySelector<HTMLImageElement>('.f-img')!;
+  const video = root.querySelector<HTMLVideoElement>('.f-video')!;
   const fileInput = root.querySelector<HTMLInputElement>('.f-file')!;
   const editBtn = root.querySelector<HTMLButtonElement>('.f-edit')!;
   const upBtn = root.querySelector<HTMLButtonElement>('.f-up')!;
@@ -122,18 +132,22 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   const dateEl = root.querySelector<HTMLElement>('.f-date');
   const scrimEl = root.querySelector<HTMLElement>('.f-scrim');
 
+  const canEditNow = () => handlers.isAdmin() && !handlers.isExhibition();
+
   editBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
+    if (!handlers.isAdmin()) return;
     handlers.edit(cfg.id);
   });
 
   upBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
+    if (!handlers.isAdmin()) return;
     fileInput.click();
   });
 
   stage.addEventListener('click', () => {
-    if (handlers.isExhibition() || root.dataset.has === 'true') {
+    if (!canEditNow() || root.dataset.has === 'true') {
       handlers.open(cfg.id);
     } else {
       fileInput.click();
@@ -141,13 +155,17 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   });
 
   fileInput.addEventListener('change', () => {
+    if (!handlers.isAdmin()) {
+      fileInput.value = '';
+      return;
+    }
     const f = fileInput.files?.[0];
-    if (f) handlers.upload(cfg.id, f);
+    if (f && isAcceptedFile(f)) handlers.upload(cfg.id, f);
     fileInput.value = '';
   });
 
   const onDrag = (over: boolean) => (ev: DragEvent) => {
-    if (handlers.isExhibition()) return;
+    if (!canEditNow()) return;
     ev.preventDefault();
     root.classList.toggle('is-drag', over);
   };
@@ -155,11 +173,21 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   root.addEventListener('dragover', onDrag(true));
   root.addEventListener('dragleave', onDrag(false));
   root.addEventListener('drop', (ev) => {
-    if (handlers.isExhibition()) return;
+    if (!canEditNow()) return;
     ev.preventDefault();
     root.classList.remove('is-drag');
     const f = ev.dataTransfer?.files?.[0];
-    if (f && f.type.startsWith('image/')) handlers.upload(cfg.id, f);
+    if (f && isAcceptedFile(f)) handlers.upload(cfg.id, f);
+  });
+
+  // Auto-play muted preview video on hover only when populated
+  root.addEventListener('pointerenter', () => {
+    if (root.dataset.has === 'true' && root.dataset.kind === 'video') {
+      video.play().catch(() => {});
+    }
+  });
+  root.addEventListener('pointerleave', () => {
+    if (root.dataset.kind === 'video') video.pause();
   });
 
   return {
@@ -167,7 +195,7 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
     cfg,
     root,
     scrimEl,
-    apply(rec, url) {
+    apply(rec, url, kind = 'image') {
       const cap = rec?.caption?.trim() || cfg.caption;
       const place = rec?.place?.trim() || cfg.place;
       const date = rec?.date?.trim() || cfg.date;
@@ -177,9 +205,21 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
       img.alt = cap;
       const fx = rec?.fx ?? 50;
       const fy = rec?.fy ?? 50;
-      img.style.objectPosition = `${fx}% ${fy}%`;
+      const pos = `${fx}% ${fy}%`;
+      img.style.objectPosition = pos;
+      video.style.objectPosition = pos;
+      root.dataset.kind = kind;
 
-      if (url) {
+      if (url && kind === 'video') {
+        img.removeAttribute('src');
+        if (video.src !== url) {
+          video.src = url;
+          video.load();
+        }
+        root.dataset.has = 'true';
+      } else if (url) {
+        video.pause();
+        video.removeAttribute('src');
         img.loading = 'eager';
         if (img.src !== url) {
           img.src = url;
@@ -187,6 +227,8 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
         }
         root.dataset.has = 'true';
       } else {
+        video.pause();
+        video.removeAttribute('src');
         img.removeAttribute('src');
         root.dataset.has = 'false';
       }

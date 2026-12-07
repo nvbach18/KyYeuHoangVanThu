@@ -1,11 +1,12 @@
+import { loadConfig, saveRuntimeConfig, type AdminAuth } from './auth';
 import { CHAPTERS, FRAME, FRAMES, SECTIONS } from './data';
 import { clamp, ease, pin, type Engine } from './engine';
-import type { MediaStorageProvider, Meta, Rec, RecPatch } from './storage';
+import type { MediaKind, Meta, Rec, RecPatch, SyncStatus } from './storage';
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void) {
+export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void, onSecretAdmin: () => void) {
   const sec = document.createElement('section');
   sec.id = 'prologue';
   sec.className = 'prologue';
@@ -40,7 +41,7 @@ export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void) 
                 <span>II · TIẾP NỐI</span>
                 <span>III · VƯƠN XA 2027</span>
               </div>
-              <button type="button" class="cov-edit-btn" title="Chỉnh sửa thông tin bìa">Sửa bìa</button>
+              <button type="button" class="cov-edit-btn admin-only" title="Chỉnh sửa thông tin bìa">Sửa bìa</button>
             </div>
           </div>
         </div>
@@ -57,6 +58,22 @@ export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void) 
   const sheen = sec.querySelector<HTMLElement>('.cov-sheen')!;
   const cue = sec.querySelector<HTMLElement>('.pro-cue')!;
   sec.querySelector<HTMLButtonElement>('.cov-edit-btn')!.addEventListener('click', onEditMeta);
+
+  // Hidden touch/desktop trigger: 5 quick taps on the Prologue brass crest opens Admin Login
+  let taps = 0;
+  let tapTimer: number | null = null;
+  sec.querySelector('.cov-crest')!.addEventListener('click', () => {
+    taps++;
+    if (tapTimer) window.clearTimeout(tapTimer);
+    if (taps >= 5) {
+      taps = 0;
+      onSecretAdmin();
+    } else {
+      tapTimer = window.setTimeout(() => {
+        taps = 0;
+      }, 1500);
+    }
+  });
 
   let rx = 0;
   let ry = 0;
@@ -152,11 +169,174 @@ export function mountRail(e: Engine) {
   });
 }
 
+export function mountAdminModal(
+  e: Engine,
+  auth: AdminAuth,
+  onSignedIn: () => Promise<void>,
+  onConfigUpdated: () => Promise<void>,
+) {
+  const modal = document.getElementById('admin-modal')!;
+  const stealthBtn = document.getElementById('admin-stealth-btn')!;
+
+  modal.innerHTML = `
+    <div class="am-backdrop"></div>
+    <div class="am-card">
+      <div class="am-head">
+        <div>
+          <div class="am-kicker">QUẢN TRỊ BIÊN TẬP · ADMIN GATE</div>
+          <h3 class="am-title">Đăng nhập Ban Biên Tập</h3>
+        </div>
+        <button type="button" class="am-close" id="am-close" aria-label="Đóng">✕</button>
+      </div>
+      <p class="am-desc">Chỉ tài khoản quản trị được cấp quyền mới hiển thị công cụ biên tập và đồng bộ ảnh/video lên thư mục Google Drive.</p>
+
+      <div id="am-google-box" class="am-box">
+        <button type="button" class="am-btn am-btn-google" id="am-google-btn">
+          <span>Đăng nhập bằng tài khoản Google Admin</span>
+        </button>
+        <div class="am-hint" id="am-google-hint"></div>
+      </div>
+
+      <div id="am-local-box" class="am-box">
+        <label class="sd-label" for="am-pin">Chế độ thử nghiệm cục bộ (chưa cấu hình Google Client ID)</label>
+        <div class="am-row">
+          <input type="password" class="sd-input" id="am-pin" placeholder="Nhập mã PIN quản trị (mặc định: hvt1967)" autocomplete="current-password" />
+          <button type="button" class="sd-btn sd-btn-primary" id="am-pin-btn">Mở khóa</button>
+        </div>
+      </div>
+
+      <details class="am-details" id="am-cfg-details">
+        <summary>Cấu hình nhanh Google API & Thư mục Drive (tùy chọn thay cho .env)</summary>
+        <div class="am-cfg-grid">
+          <label class="sd-label">Google OAuth Client ID</label>
+          <input class="sd-input" id="am-cfg-cid" type="text" placeholder="xxxx.apps.googleusercontent.com" />
+          <label class="sd-label">Google API Key (đọc công khai cho khách)</label>
+          <input class="sd-input" id="am-cfg-key" type="text" placeholder="AIza..." />
+          <label class="sd-label">ID hoặc URL thư mục Google Drive</label>
+          <input class="sd-input" id="am-cfg-folder" type="text" placeholder="https://drive.google.com/drive/folders/..." />
+          <label class="sd-label">Email Admin được phép (cách nhau bằng dấu phẩy)</label>
+          <input class="sd-input" id="am-cfg-emails" type="text" placeholder="admin@gmail.com" />
+          <button type="button" class="sd-btn" id="am-cfg-save">Lưu cấu hình kết nối</button>
+        </div>
+      </details>
+
+      <div class="am-msg" id="am-msg" role="alert"></div>
+    </div>
+  `;
+
+  const googleBox = modal.querySelector<HTMLElement>('#am-google-box')!;
+  const localBox = modal.querySelector<HTMLElement>('#am-local-box')!;
+  const googleHint = modal.querySelector<HTMLElement>('#am-google-hint')!;
+  const msgEl = modal.querySelector<HTMLElement>('#am-msg')!;
+  const pinInput = modal.querySelector<HTMLInputElement>('#am-pin')!;
+  const cidInput = modal.querySelector<HTMLInputElement>('#am-cfg-cid')!;
+  const keyInput = modal.querySelector<HTMLInputElement>('#am-cfg-key')!;
+  const folderInput = modal.querySelector<HTMLInputElement>('#am-cfg-folder')!;
+  const emailsInput = modal.querySelector<HTMLInputElement>('#am-cfg-emails')!;
+
+  const syncView = () => {
+    const cfg = loadConfig();
+    auth.reloadConfig();
+    cidInput.value = cfg.clientId;
+    keyInput.value = cfg.apiKey;
+    folderInput.value = cfg.folderId;
+    emailsInput.value = cfg.adminEmails.join(', ');
+
+    if (cfg.clientId) {
+      googleBox.style.display = 'flex';
+      localBox.style.display = 'none';
+      googleHint.textContent = cfg.folderId
+        ? `Thư mục Drive liên kết: ${cfg.folderId}`
+        : 'Đã có Google Client ID — hãy thêm ID thư mục Drive để đồng bộ đám mây.';
+    } else {
+      googleBox.style.display = 'none';
+      localBox.style.display = 'flex';
+    }
+  };
+
+  let isOpen = false;
+  const open = () => {
+    syncView();
+    msgEl.textContent = '';
+    msgEl.dataset.kind = '';
+    isOpen = true;
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    e.lenis?.stop();
+  };
+  const close = () => {
+    if (!isOpen) return;
+    isOpen = false;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+    e.lenis?.start();
+  };
+
+  const showMsg = (text: string, kind: 'err' | 'ok' = 'err') => {
+    msgEl.textContent = text;
+    msgEl.dataset.kind = kind;
+  };
+
+  stealthBtn.addEventListener('click', open);
+  modal.querySelector('.am-backdrop')!.addEventListener('click', close);
+  modal.querySelector('#am-close')!.addEventListener('click', close);
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && isOpen) close();
+    if (ev.ctrlKey && ev.shiftKey && ev.key.toLowerCase() === 'a') {
+      ev.preventDefault();
+      if (isOpen) close();
+      else open();
+    }
+  });
+
+  modal.querySelector('#am-google-btn')!.addEventListener('click', async () => {
+    showMsg('Đang mở cửa sổ xác thực Google...', 'ok');
+    try {
+      await auth.signInWithGoogle('select_account');
+      await onSignedIn();
+      close();
+    } catch (err) {
+      showMsg(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+    }
+  });
+
+  const submitPin = async () => {
+    try {
+      auth.signInLocal(pinInput.value);
+      pinInput.value = '';
+      await onSignedIn();
+      close();
+    } catch (err) {
+      showMsg(err instanceof Error ? err.message : 'Mã PIN không đúng.');
+    }
+  };
+  modal.querySelector('#am-pin-btn')!.addEventListener('click', () => void submitPin());
+  pinInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') void submitPin();
+  });
+
+  modal.querySelector('#am-cfg-save')!.addEventListener('click', async () => {
+    saveRuntimeConfig({
+      clientId: cidInput.value,
+      apiKey: keyInput.value,
+      folderId: folderInput.value,
+      adminEmails: emailsInput.value,
+    });
+    syncView();
+    await onConfigUpdated();
+    showMsg('Đã lưu cấu hình Google API & thư mục Drive.', 'ok');
+  });
+
+  return { open, close };
+}
+
 export interface StudioOpts {
   engine: Engine;
-  provider: MediaStorageProvider;
+  auth: AdminAuth;
   getRec(id: string): Rec | null;
   getUrl(id: string): string | null;
+  getKind(id: string): MediaKind;
   getMeta(): Meta;
   populatedCount(): number;
   onUpload(id: string, file: File): Promise<void>;
@@ -164,6 +344,10 @@ export interface StudioOpts {
   onPatch(id: string, patch: RecPatch): Promise<void>;
   onClear(id: string): Promise<void>;
   onSaveMeta(m: Partial<Meta>): Promise<void>;
+  onSyncNow(): Promise<void>;
+  onPullNow(): Promise<void>;
+  onSignOut(): void;
+  onOpenAdminModal(): void;
   onExhibitionChange(on: boolean): void;
 }
 
@@ -173,6 +357,8 @@ export interface StudioCtrl {
   setExhibition(on: boolean): void;
   isExhibition(): boolean;
   refreshCounts(): void;
+  setSyncStatus(st: SyncStatus): void;
+  refreshAuth(): void;
 }
 
 export function mountStudio(opts: StudioOpts): StudioCtrl {
@@ -183,24 +369,30 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   let selectedFrameId = FRAMES[0].id;
 
   dock.innerHTML = `
-    <div class="dock-bar">
+    <div class="dock-bar admin-only">
+      <span class="dock-sync" id="dock-sync" data-state="idle" title="Trạng thái đồng bộ Google Drive">
+        <span class="dock-sync-dot"></span>
+        <span class="dock-sync-txt">Sẵn sàng</span>
+      </span>
       <span class="dock-count" id="dock-count">0 / ${FRAMES.length}</span>
       <button type="button" class="dock-btn" id="btn-studio">Curator Studio</button>
-      <button type="button" class="dock-btn dock-btn-accent" id="btn-exhibition" title="Chế độ triển lãm (phím E)">Triển lãm</button>
+      <button type="button" class="dock-btn dock-btn-accent" id="btn-exhibition" title="Chế độ xem khách (phím E)">Xem như khách</button>
+      <button type="button" class="dock-btn dock-btn-out" id="btn-admin-logout" title="Đăng xuất quyền Admin">Đăng xuất</button>
     </div>
-    <button type="button" class="exit-exh" id="btn-exit-exhibition">Thoát triển lãm (E)</button>
-    <div class="studio-drawer" id="studio-drawer" aria-hidden="true">
+    <button type="button" class="exit-exh admin-only" id="btn-exit-exhibition">Thoát xem khách (E)</button>
+    <div class="studio-drawer admin-only" id="studio-drawer" aria-hidden="true">
       <div class="sd-head">
         <div>
-          <div class="sd-kicker">CURATOR STUDIO · BÀN BIÊN TẬP KỶ YẾU</div>
+          <div class="sd-kicker">CURATOR STUDIO · QUẢN TRỊ KỶ YẾU</div>
           <div class="sd-title">The Memory Book 1967 – 2027</div>
+          <div class="sd-admin-who" id="sd-admin-who"></div>
         </div>
         <button type="button" class="sd-close" id="sd-close" aria-label="Đóng">✕</button>
       </div>
       <div class="sd-tabs" role="tablist">
         <button type="button" class="sd-tab is-active" data-tab="batch">Tải hàng loạt</button>
         <button type="button" class="sd-tab" data-tab="edit">Biên tập khung</button>
-        <button type="button" class="sd-tab" data-tab="meta">Bìa & Lưu trữ</button>
+        <button type="button" class="sd-tab" data-tab="meta">Bìa & Drive</button>
       </div>
       <div class="sd-body">
         <div class="sd-pane is-active" data-pane="batch">
@@ -210,9 +402,9 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
           </select>
           <div class="sd-sec-info" id="sd-sec-info"></div>
           <label class="sd-drop" id="sd-batch-drop">
-            <input type="file" id="sd-batch-input" accept="image/*" multiple />
-            <strong>Chọn hoặc thả nhiều ảnh</strong>
-            <span>Tự động điền lần lượt vào các khung trống của phân đoạn đang chọn</span>
+            <input type="file" id="sd-batch-input" accept="image/*,video/*" multiple />
+            <strong>Chọn hoặc thả nhiều ảnh / video</strong>
+            <span>Hỗ trợ ảnh (JPG/PNG/WebP) và video (MP4/WebM/MOV), tự đồng bộ thư mục Drive</span>
           </label>
           <div class="sd-actions">
             <button type="button" class="sd-btn" id="sd-jump-sec">Đi tới phân đoạn này</button>
@@ -240,20 +432,20 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
           </div>
           <div class="sd-grid2">
             <div>
-              <label class="sd-label">Tâm ảnh X (<span id="sd-fx-val">50</span>%)</label>
+              <label class="sd-label">Tâm khung X (<span id="sd-fx-val">50</span>%)</label>
               <input class="sd-range" id="sd-f-fx" type="range" min="0" max="100" value="50" />
             </div>
             <div>
-              <label class="sd-label">Tâm ảnh Y (<span id="sd-fy-val">50</span>%)</label>
+              <label class="sd-label">Tâm khung Y (<span id="sd-fy-val">50</span>%)</label>
               <input class="sd-range" id="sd-f-fy" type="range" min="0" max="100" value="50" />
             </div>
           </div>
           <div class="sd-actions">
             <label class="sd-btn sd-btn-primary">
-              Thay ảnh
-              <input type="file" id="sd-f-file" accept="image/*" hidden />
+              Thay ảnh / video
+              <input type="file" id="sd-f-file" accept="image/*,video/*" hidden />
             </label>
-            <button type="button" class="sd-btn sd-btn-danger" id="sd-f-clear">Xóa ảnh</button>
+            <button type="button" class="sd-btn sd-btn-danger" id="sd-f-clear">Xóa tư liệu</button>
           </div>
         </div>
 
@@ -267,16 +459,22 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
           <label class="sd-label">Khẩu hiệu / Dòng mạch nguồn</label>
           <input class="sd-input" id="sd-m-motto" type="text" />
           <div class="sd-actions">
-            <button type="button" class="sd-btn sd-btn-primary" id="sd-m-save">Lưu thông tin bìa</button>
+            <button type="button" class="sd-btn sd-btn-primary" id="sd-m-save">Lưu bìa & đồng bộ Drive</button>
           </div>
 
           <div class="sd-card">
-            <div class="sd-card-title">LƯU TRỮ & SẴN SÀNG GOOGLE DRIVE</div>
-            <p class="sd-small">Đang hoạt động: <strong>${esc(opts.provider.label)}</strong>. Ảnh tự động tối ưu WebP ≤1600px lưu bền vững trong IndexedDB.</p>
+            <div class="sd-card-title">LIÊN KẾT GOOGLE DRIVE (ẢNH, VIDEO & DỮ LIỆU)</div>
+            <p class="sd-small" id="sd-drive-summary"></p>
             <div class="sd-drive-map">
-              <code>MemoryBook/Chapter1_KhoiNguon/Section01..05</code>
-              <code>MemoryBook/Chapter2_TiepNoi/Section01..05</code>
-              <code>MemoryBook/Chapter3_VuonXa/Section01..05</code>
+              <code>memory-book-manifest.json (dữ liệu bìa + chú thích)</code>
+              <code>Chapter1_KhoiNguon/Section01..05</code>
+              <code>Chapter2_TiepNoi/Section01..05</code>
+              <code>Chapter3_VuonXa/Section01..05</code>
+            </div>
+            <div class="sd-actions">
+              <button type="button" class="sd-btn sd-btn-primary" id="sd-sync-now">Lưu Drive ngay</button>
+              <button type="button" class="sd-btn" id="sd-pull-now">Tải từ Drive</button>
+              <button type="button" class="sd-btn" id="sd-open-cfg">Cài đặt API</button>
             </div>
           </div>
 
@@ -293,6 +491,10 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
 
   const drawer = dock.querySelector<HTMLElement>('#studio-drawer')!;
   const countEl = dock.querySelector<HTMLElement>('#dock-count')!;
+  const syncEl = dock.querySelector<HTMLElement>('#dock-sync')!;
+  const syncTxt = dock.querySelector<HTMLElement>('.dock-sync-txt')!;
+  const adminWho = dock.querySelector<HTMLElement>('#sd-admin-who')!;
+  const driveSummary = dock.querySelector<HTMLElement>('#sd-drive-summary')!;
   const secSelect = dock.querySelector<HTMLSelectElement>('#sd-sec-select')!;
   const secInfo = dock.querySelector<HTMLElement>('#sd-sec-info')!;
   const batchInput = dock.querySelector<HTMLInputElement>('#sd-batch-input')!;
@@ -315,9 +517,30 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   const mMotto = dock.querySelector<HTMLInputElement>('#sd-m-motto')!;
 
   const setOpen = (on: boolean) => {
+    if (on && !opts.auth.isAdmin) return;
     drawerOpen = on;
     drawer.classList.toggle('is-open', on);
     drawer.setAttribute('aria-hidden', String(!on));
+  };
+
+  const refreshAuth = () => {
+    const s = opts.auth.session;
+    const cfg = opts.auth.config;
+    if (!s) {
+      setOpen(false);
+      exhibition = false;
+      document.body.dataset.exhibition = 'false';
+      adminWho.textContent = '';
+      return;
+    }
+    adminWho.textContent = s.mode === 'google' ? `Google Admin: ${s.email}` : 'Chế độ thử nghiệm cục bộ (chưa nối Drive)';
+    if (cfg.folderId && s.mode === 'google') {
+      driveSummary.innerHTML = `Đã liên kết thư mục Drive <a class="sd-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(cfg.folderId)}" target="_blank" rel="noopener">${esc(cfg.folderId)}</a>. Mọi ảnh, video và chỉnh sửa tự động lưu lên Drive.`;
+    } else if (cfg.folderId) {
+      driveSummary.textContent = `Thư mục Drive: ${cfg.folderId}. Hãy đăng nhập bằng tài khoản Google Admin để ghi dữ liệu lên Drive.`;
+    } else {
+      driveSummary.textContent = 'Chưa có ID thư mục Google Drive. Dữ liệu đang lưu cục bộ trên trình duyệt (IndexedDB).';
+    }
   };
 
   const setTab = (t: 'batch' | 'edit' | 'meta') => {
@@ -326,14 +549,17 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     dock.querySelectorAll<HTMLElement>('.sd-pane').forEach((p) => p.classList.toggle('is-active', p.dataset.pane === t));
     if (t === 'batch') updateSecInfo();
     if (t === 'edit') populateInspector(selectedFrameId);
-    if (t === 'meta') populateMeta();
+    if (t === 'meta') {
+      populateMeta();
+      refreshAuth();
+    }
   };
 
   const updateSecInfo = () => {
     const sec = SECTIONS.find((s) => s.id === secSelect.value)!;
     const filled = sec.frames.filter((f) => Boolean(opts.getUrl(f.id))).length;
     secInfo.innerHTML = `
-      <div><strong>${filled} / ${sec.frames.length}</strong> khung đã có ảnh · Cơ chế: <em>${esc(sec.mech)}</em></div>
+      <div><strong>${filled} / ${sec.frames.length}</strong> khung đã có tư liệu · Cơ chế: <em>${esc(sec.mech)}</em></div>
       <div class="sd-mono">Drive: ${esc(sec.drive)}</div>
     `;
   };
@@ -343,7 +569,8 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     const cfg = FRAME.get(id)!;
     const rec = opts.getRec(id);
     const url = opts.getUrl(id);
-    fCode.textContent = `${cfg.id.toUpperCase()} · ${cfg.fig}`;
+    const kind = opts.getKind(id);
+    fCode.textContent = `${cfg.id.toUpperCase()} · ${cfg.fig}${kind === 'video' && url ? ' · VIDEO' : ''}`;
     fCap.value = rec?.caption ?? cfg.caption;
     fPlace.value = rec?.place ?? cfg.place;
     fDate.value = rec?.date ?? cfg.date;
@@ -353,9 +580,13 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     fFy.value = String(fy);
     fxVal.textContent = String(fx);
     fyVal.textContent = String(fy);
-    fPreview.innerHTML = url
-      ? `<img src="${url}" alt="" style="object-position:${fx}% ${fy}%" />`
-      : `<span>Chưa có ảnh — nhấn "Thay ảnh" để tải lên</span>`;
+    if (url && kind === 'video') {
+      fPreview.innerHTML = `<video src="${url}" controls muted playsinline style="object-position:${fx}% ${fy}%"></video>`;
+    } else if (url) {
+      fPreview.innerHTML = `<img src="${url}" alt="" style="object-position:${fx}% ${fy}%" />`;
+    } else {
+      fPreview.innerHTML = `<span>Chưa có tư liệu — nhấn "Thay ảnh / video" để tải lên</span>`;
+    }
   };
 
   const populateMeta = () => {
@@ -367,6 +598,7 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   };
 
   const setExhibition = (on: boolean) => {
+    if (!opts.auth.isAdmin && on) return;
     exhibition = on;
     document.body.dataset.exhibition = String(on);
     if (on) setOpen(false);
@@ -379,6 +611,11 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     if (drawerOpen && activeTab === 'edit') populateInspector(selectedFrameId);
   };
 
+  const setSyncStatus = (st: SyncStatus) => {
+    syncEl.dataset.state = st.state;
+    syncTxt.textContent = st.message;
+  };
+
   dock.querySelector('#btn-studio')!.addEventListener('click', () => {
     setOpen(!drawerOpen);
     if (drawerOpen) setTab(activeTab);
@@ -386,6 +623,11 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   dock.querySelector('#sd-close')!.addEventListener('click', () => setOpen(false));
   dock.querySelector('#btn-exhibition')!.addEventListener('click', () => setExhibition(!exhibition));
   dock.querySelector('#btn-exit-exhibition')!.addEventListener('click', () => setExhibition(false));
+  dock.querySelector('#btn-admin-logout')!.addEventListener('click', () => {
+    setOpen(false);
+    setExhibition(false);
+    opts.onSignOut();
+  });
 
   dock.querySelectorAll<HTMLButtonElement>('.sd-tab').forEach((b) => {
     b.addEventListener('click', () => setTab(b.dataset.tab as 'batch' | 'edit' | 'meta'));
@@ -398,12 +640,12 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   });
 
   const runBatch = async (files: FileList | null) => {
-    if (!files || !files.length) return;
-    const list = [...files].filter((f) => f.type.startsWith('image/'));
+    if (!files || !files.length || !opts.auth.isAdmin) return;
+    const list = [...files].filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
     if (!list.length) return;
-    batchStatus.textContent = `Đang tối ưu & lưu ${list.length} ảnh...`;
+    batchStatus.textContent = `Đang tối ưu & tải ${list.length} tệp (ảnh/video)...`;
     await opts.onBatchUpload(secSelect.value, list);
-    batchStatus.textContent = `Đã tải xong ${list.length} ảnh vào phân đoạn ${secSelect.value.toUpperCase()}.`;
+    batchStatus.textContent = `Đã tải xong ${list.length} tệp vào phân đoạn ${secSelect.value.toUpperCase()}.`;
     updateSecInfo();
   };
 
@@ -425,12 +667,13 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   });
 
   const saveFrameMeta = () => {
+    if (!opts.auth.isAdmin) return;
     const fx = Number(fFx.value);
     const fy = Number(fFy.value);
     fxVal.textContent = String(fx);
     fyVal.textContent = String(fy);
-    const img = fPreview.querySelector('img');
-    if (img) img.style.objectPosition = `${fx}% ${fy}%`;
+    const media = fPreview.querySelector<HTMLElement>('img, video');
+    if (media) media.style.objectPosition = `${fx}% ${fy}%`;
     void opts.onPatch(selectedFrameId, {
       caption: fCap.value,
       place: fPlace.value,
@@ -443,6 +686,7 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   [fFx, fFy].forEach((el) => el.addEventListener('input', saveFrameMeta));
 
   fFile.addEventListener('change', async () => {
+    if (!opts.auth.isAdmin) return;
     const file = fFile.files?.[0];
     if (!file) return;
     await opts.onUpload(selectedFrameId, file);
@@ -451,6 +695,7 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   });
 
   dock.querySelector('#sd-f-clear')!.addEventListener('click', async () => {
+    if (!opts.auth.isAdmin) return;
     await opts.onClear(selectedFrameId);
     populateInspector(selectedFrameId);
   });
@@ -462,6 +707,7 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   });
 
   dock.querySelector('#sd-m-save')!.addEventListener('click', async () => {
+    if (!opts.auth.isAdmin) return;
     await opts.onSaveMeta({
       school: mSchool.value.trim(),
       cls: mCls.value.trim(),
@@ -470,8 +716,16 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     });
   });
 
+  dock.querySelector('#sd-sync-now')!.addEventListener('click', () => void opts.onSyncNow());
+  dock.querySelector('#sd-pull-now')!.addEventListener('click', () => void opts.onPullNow());
+  dock.querySelector('#sd-open-cfg')!.addEventListener('click', () => {
+    setOpen(false);
+    opts.onOpenAdminModal();
+  });
+
   window.addEventListener('keydown', (ev) => {
-    if (ev.key.toLowerCase() !== 'e') return;
+    if (!opts.auth.isAdmin) return;
+    if (ev.key.toLowerCase() !== 'e' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const tag = (ev.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     setExhibition(!exhibition);
@@ -479,15 +733,18 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
 
   updateSecInfo();
   populateMeta();
+  refreshAuth();
 
   return {
     openInspector(frameId) {
+      if (!opts.auth.isAdmin) return;
       setExhibition(false);
       setOpen(true);
       setTab('edit');
       populateInspector(frameId);
     },
     openCoverTab() {
+      if (!opts.auth.isAdmin) return;
       setExhibition(false);
       setOpen(true);
       setTab('meta');
@@ -496,12 +753,14 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     setExhibition,
     isExhibition: () => exhibition,
     refreshCounts,
+    setSyncStatus,
+    refreshAuth,
   };
 }
 
 export function mountLightbox(
   e: Engine,
-  getData: (id: string) => { rec: Rec | null; url: string | null },
+  getData: (id: string) => { rec: Rec | null; url: string | null; kind: MediaKind },
   onEdit: (id: string) => void,
 ) {
   const lb = document.getElementById('lightbox')!;
@@ -511,7 +770,7 @@ export function mountLightbox(
       <div class="lb-top">
         <span class="lb-code" id="lb-code"></span>
         <div class="lb-actions">
-          <button type="button" class="lb-btn" id="lb-edit">Biên tập</button>
+          <button type="button" class="lb-btn admin-only" id="lb-edit">Biên tập</button>
           <button type="button" class="lb-btn" id="lb-close" aria-label="Đóng">✕</button>
         </div>
       </div>
@@ -533,17 +792,30 @@ export function mountLightbox(
   const subEl = lb.querySelector<HTMLElement>('#lb-sub')!;
   let curIdx = -1;
 
+  const stopVideo = () => {
+    const vid = stageEl.querySelector('video');
+    if (vid) {
+      vid.pause();
+      vid.removeAttribute('src');
+    }
+  };
+
   const render = (idx: number) => {
+    stopVideo();
     curIdx = (idx + FRAMES.length) % FRAMES.length;
     const cfg = FRAMES[curIdx];
-    const { rec, url } = getData(cfg.id);
+    const { rec, url, kind } = getData(cfg.id);
     lb.dataset.ch = String(cfg.ch);
-    codeEl.textContent = `${cfg.fig} · ${cfg.id.toUpperCase()}`;
+    codeEl.textContent = `${cfg.fig} · ${cfg.id.toUpperCase()}${url && kind === 'video' ? ' · VIDEO' : ''}`;
     capEl.textContent = rec?.caption?.trim() || cfg.caption;
     subEl.textContent = `${rec?.place?.trim() || cfg.place} · ${rec?.date?.trim() || cfg.date}`;
-    stageEl.innerHTML = url
-      ? `<img src="${url}" alt="${esc(capEl.textContent || '')}" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`
-      : `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Khung ảnh đang chờ tư liệu gốc</span></div>`;
+    if (url && kind === 'video') {
+      stageEl.innerHTML = `<video src="${url}" controls autoplay playsinline></video>`;
+    } else if (url) {
+      stageEl.innerHTML = `<img src="${url}" alt="${esc(capEl.textContent || '')}" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`;
+    } else {
+      stageEl.innerHTML = `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Tư liệu đang được Ban Biên Tập số hóa</span></div>`;
+    }
   };
 
   const open = (id: string) => {
@@ -557,6 +829,7 @@ export function mountLightbox(
 
   const close = () => {
     if (curIdx < 0) return;
+    stopVideo();
     curIdx = -1;
     lb.classList.remove('is-open');
     lb.setAttribute('aria-hidden', 'true');
