@@ -107,7 +107,7 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   root.innerHTML = `
     ${tapeHtml}
     <div class="f-stage">
-      <img class="f-img" alt="${esc(cfg.caption)}" decoding="async" loading="lazy" />
+      <img class="f-img" alt="${esc(cfg.caption)}" decoding="async" loading="lazy" referrerpolicy="no-referrer" />
       <video class="f-video" muted loop playsinline preload="metadata"></video>
       <span class="f-video-badge" aria-hidden="true">▶ VIDEO</span>
       ${emptyMarkup(cfg)}

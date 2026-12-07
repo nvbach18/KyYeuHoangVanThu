@@ -57,13 +57,27 @@ export class GoogleDriveClient {
 
   /** Build a direct media URL for public/viewer display from a Drive file ID. */
   mediaUrl(fileId: string, kind: 'image' | 'video' = 'image'): string {
-    if (this.apiKey) {
-      return `${DRIVE_API}/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(this.apiKey)}`;
-    }
     if (kind === 'image') {
       return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`;
     }
+    if (this.apiKey) {
+      return `${DRIVE_API}/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(this.apiKey)}`;
+    }
     return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+  }
+
+  private async explainError(prefix: string, res: Response): Promise<Error> {
+    let detail = '';
+    try {
+      const json = (await res.json()) as { error?: { message?: string; status?: string } };
+      detail = json?.error?.message || '';
+    } catch {
+      detail = (await res.text().catch(() => '')).slice(0, 140);
+    }
+    if (res.status === 403 && detail.toLowerCase().includes('permission denied on the service')) {
+      return new Error(`${prefix} (403): API Key chưa được cấp quyền Google Drive API trong Google Cloud Console.`);
+    }
+    return new Error(`${prefix} (${res.status})${detail ? `: ${detail}` : ''}`);
   }
 
   private async authHeaders(write = false): Promise<HeadersInit> {
@@ -88,7 +102,7 @@ export class GoogleDriveClient {
     const useToken = write || Boolean(this.auth.token);
     const url = this.withKey(`${DRIVE_API}?q=${q}&fields=files(id,name)&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true`, useToken);
     const res = await fetch(url, { headers: await this.authHeaders(write) });
-    if (!res.ok) throw new Error(`Drive list lỗi (${res.status}): ${await res.text()}`);
+    if (!res.ok) throw await this.explainError('Drive list lỗi', res);
     const data = (await res.json()) as { files?: { id: string }[] };
     return data.files?.[0]?.id ?? null;
   }

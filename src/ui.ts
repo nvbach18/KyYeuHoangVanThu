@@ -583,7 +583,7 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     if (url && kind === 'video') {
       fPreview.innerHTML = `<video src="${url}" controls muted playsinline style="object-position:${fx}% ${fy}%"></video>`;
     } else if (url) {
-      fPreview.innerHTML = `<img src="${url}" alt="" style="object-position:${fx}% ${fy}%" />`;
+      fPreview.innerHTML = `<img src="${url}" alt="" referrerpolicy="no-referrer" style="object-position:${fx}% ${fy}%" />`;
     } else {
       fPreview.innerHTML = `<span>Chưa có tư liệu — nhấn "Thay ảnh / video" để tải lên</span>`;
     }
@@ -812,7 +812,7 @@ export function mountLightbox(
     if (url && kind === 'video') {
       stageEl.innerHTML = `<video src="${url}" controls autoplay playsinline></video>`;
     } else if (url) {
-      stageEl.innerHTML = `<img src="${url}" alt="${esc(capEl.textContent || '')}" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`;
+      stageEl.innerHTML = `<img src="${url}" alt="${esc(capEl.textContent || '')}" referrerpolicy="no-referrer" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`;
     } else {
       stageEl.innerHTML = `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Tư liệu đang được Ban Biên Tập số hóa</span></div>`;
     }
