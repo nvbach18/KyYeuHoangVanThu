@@ -452,11 +452,16 @@ export class HybridMemoryStorage implements MediaStorageProvider {
     }
   }
 
-  url(r: Rec): string | null {
+  url(r: Rec, maxWidth = 800): string | null {
     const localUrl = this.local.url(r);
     if (localUrl) return localUrl;
-    if (r.driveFileId) return this.drive.mediaUrl(r.driveFileId, this.mediaKind(r));
+    if (r.driveFileId) return this.drive.mediaUrl(r.driveFileId, this.mediaKind(r), maxWidth);
     return null;
+  }
+
+  fallbackUrl(r: Rec, maxWidth = 800): string | null {
+    if (!r.driveFileId || this.mediaKind(r) !== 'image') return null;
+    return this.drive.fallbackImageUrl(r.driveFileId, maxWidth);
   }
 
   mediaKind(r: Rec): MediaKind {

@@ -55,15 +55,22 @@ export class GoogleDriveClient {
     this.manifestId = null;
   }
 
-  /** Build a direct media URL for public/viewer display from a Drive file ID. */
-  mediaUrl(fileId: string, kind: 'image' | 'video' = 'image'): string {
+  /** Build a direct media URL for public/viewer display from a Drive file ID (sized =w800 for cards, =w1600 for lightbox/hero). */
+  mediaUrl(fileId: string, kind: 'image' | 'video' = 'image', maxWidth = 800): string {
     if (kind === 'image') {
-      return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`;
+      const w = Math.max(320, Math.min(2000, Math.round(maxWidth)));
+      return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w${w}`;
     }
     if (this.apiKey) {
       return `${DRIVE_API}/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(this.apiKey)}`;
     }
     return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+  }
+
+  /** Secondary Google Drive thumbnail endpoint used as graceful fallback if lh3 rate-limits or times out. */
+  fallbackImageUrl(fileId: string, maxWidth = 800): string {
+    const w = Math.max(320, Math.min(2000, Math.round(maxWidth)));
+    return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w${w}`;
   }
 
   private async explainError(prefix: string, res: Response): Promise<Error> {

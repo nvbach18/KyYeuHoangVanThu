@@ -39,9 +39,9 @@ export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void, 
             </div>
             <div class="cov-bot">
               <div class="cov-ch-list">
-                <span>I · KHỞI NGUỒN 1967</span>
-                <span>II · TIẾP NỐI</span>
-                <span>III · VƯƠN XA 2027</span>
+                <span>I · KHỞI NGUỒN</span>
+                <span>II · DẤU ẤN</span>
+                <span>III · HƯỚNG TỚI 2027</span>
               </div>
               <button type="button" class="cov-edit-btn admin-only" title="Chỉnh sửa thông tin bìa">Sửa bìa</button>
             </div>
@@ -83,7 +83,7 @@ export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void, 
   let ty = 0;
   let openP = 0;
 
-  if (e.motion) {
+  if (e.motion && e.finePointer) {
     sec.addEventListener('pointermove', (ev) => {
       if (openP > 0.15) return;
       const nx = ev.clientX / Math.max(1, e.vw) - 0.5;
@@ -139,6 +139,19 @@ export function buildPrologue(e: Engine, initial: Meta, onEditMeta: () => void, 
   };
 }
 
+const DECADE_JUMPS = [
+  { label: '1967', target: '#s01' },
+  { label: '1987', target: '#s06' },
+  { label: '2007', target: '#s09' },
+  { label: '2027', target: '#s11' },
+];
+
+const RAIL_SHORT: Record<number, string> = {
+  1: 'Khởi nguồn',
+  2: 'Dấu ấn',
+  3: '2027',
+};
+
 export function mountRail(e: Engine) {
   const nav = document.getElementById('rail')!;
   nav.innerHTML = `
@@ -146,15 +159,38 @@ export function mountRail(e: Engine) {
     <button type="button" class="rail-item" data-ch="0" data-target="#prologue"><span class="rail-dot"></span><span class="rail-lbl">Bìa</span></button>
     ${CHAPTERS.map(
       (c) =>
-        `<button type="button" class="rail-item" data-ch="${c.ch}" data-target="#chapter${c.ch}"><span class="rail-dot"></span><span class="rail-lbl">${c.roman} · ${c.name}</span></button>`,
+        `<button type="button" class="rail-item" data-ch="${c.ch}" data-target="#chapter${c.ch}" title="Chương ${c.roman} · ${c.name}"><span class="rail-dot"></span><span class="rail-lbl">${c.roman} · ${RAIL_SHORT[c.ch] ?? c.name}</span></button>`,
     ).join('')}
+    <div class="rail-decades" aria-label="Nhảy nhanh theo mốc năm">
+      ${DECADE_JUMPS.map((d) => `<button type="button" class="rail-dec" data-target="${d.target}">${d.label}</button>`).join('')}
+    </div>
   `;
 
   const fill = nav.querySelector<HTMLElement>('.rail-fill')!;
   const items = [...nav.querySelectorAll<HTMLButtonElement>('.rail-item')];
+  const decBtns = [...nav.querySelectorAll<HTMLButtonElement>('.rail-dec')];
   items.forEach((btn) => {
-    btn.addEventListener('click', () => e.scrollTo(btn.dataset.target!, 1.3));
+    btn.addEventListener('click', () => e.scrollTo(btn.dataset.target!, 1.25));
   });
+  decBtns.forEach((btn) => {
+    btn.addEventListener('click', () => e.scrollTo(btn.dataset.target!, 1.2));
+  });
+
+  // Compact floating mobile chapter quick-jump pill bar
+  const mobNav = document.getElementById('mob-jump');
+  let mobItems: HTMLButtonElement[] = [];
+  if (mobNav) {
+    mobNav.innerHTML = `
+      <button type="button" class="mj-pill is-active" data-ch="0" data-target="#prologue">Bìa</button>
+      <button type="button" class="mj-pill" data-ch="1" data-target="#chapter1">I · 1967</button>
+      <button type="button" class="mj-pill" data-ch="2" data-target="#chapter2">II · Dấu ấn</button>
+      <button type="button" class="mj-pill" data-ch="3" data-target="#chapter3">III · 2027</button>
+    `;
+    mobItems = [...mobNav.querySelectorAll<HTMLButtonElement>('.mj-pill')];
+    mobItems.forEach((btn) => {
+      btn.addEventListener('click', () => e.scrollTo(btn.dataset.target!, 1.1));
+    });
+  }
 
   let lastCh = -1;
   let lastP = -1;
@@ -167,6 +203,7 @@ export function mountRail(e: Engine) {
     if (eng.chapter !== lastCh) {
       lastCh = eng.chapter;
       items.forEach((b) => b.classList.toggle('is-active', Number(b.dataset.ch) === eng.chapter));
+      mobItems.forEach((b) => b.classList.toggle('is-active', Number(b.dataset.ch) === eng.chapter));
     }
   });
 }
@@ -779,7 +816,7 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
 
 export function mountLightbox(
   e: Engine,
-  getData: (id: string) => { rec: Rec | null; url: string | null; kind: MediaKind },
+  getData: (id: string) => { rec: Rec | null; url: string | null; fallbackUrl?: string | null; kind: MediaKind },
   onEdit: (id: string) => void,
 ) {
   const lb = document.getElementById('lightbox')!;
@@ -787,7 +824,10 @@ export function mountLightbox(
     <div class="lb-backdrop"></div>
     <div class="lb-shell">
       <div class="lb-top">
-        <span class="lb-code" id="lb-code"></span>
+        <div class="lb-top-meta">
+          <span class="lb-era-pill" id="lb-era"></span>
+          <span class="lb-code" id="lb-code"></span>
+        </div>
         <div class="lb-actions">
           <button type="button" class="lb-btn admin-only" id="lb-edit">Biên tập</button>
           <button type="button" class="lb-btn" id="lb-close" aria-label="Đóng">✕</button>
@@ -799,18 +839,27 @@ export function mountLightbox(
         <button type="button" class="lb-nav lb-next" id="lb-next" aria-label="Tiếp">›</button>
       </div>
       <div class="lb-foot">
-        <div class="lb-cap" id="lb-cap"></div>
-        <div class="lb-sub" id="lb-sub"></div>
+        <div class="lb-foot-main">
+          <div class="lb-sec-ctx" id="lb-sec"></div>
+          <div class="lb-cap" id="lb-cap"></div>
+        </div>
+        <div class="lb-tags">
+          <span class="lb-tag lb-tag-year" id="lb-year"></span>
+          <span class="lb-tag lb-tag-place" id="lb-place"></span>
+        </div>
       </div>
     </div>
   `;
 
   const backdropEl = lb.querySelector<HTMLElement>('.lb-backdrop')!;
   const shellEl = lb.querySelector<HTMLElement>('.lb-shell')!;
+  const eraEl = lb.querySelector<HTMLElement>('#lb-era')!;
   const codeEl = lb.querySelector<HTMLElement>('#lb-code')!;
   const stageEl = lb.querySelector<HTMLElement>('#lb-stage')!;
+  const secEl = lb.querySelector<HTMLElement>('#lb-sec')!;
   const capEl = lb.querySelector<HTMLElement>('#lb-cap')!;
-  const subEl = lb.querySelector<HTMLElement>('#lb-sub')!;
+  const yearEl = lb.querySelector<HTMLElement>('#lb-year')!;
+  const placeEl = lb.querySelector<HTMLElement>('#lb-place')!;
   let curIdx = -1;
   let isClosing = false;
 
@@ -857,16 +906,32 @@ export function mountLightbox(
     stopVideo();
     curIdx = (idx + FRAMES.length) % FRAMES.length;
     const cfg = FRAMES[curIdx];
-    const { rec, url, kind } = getData(cfg.id);
+    const chInfo = CHAPTERS[cfg.ch - 1];
+    const secInfo = SECTIONS.find((s) => s.id === cfg.sec);
+    const { rec, url, fallbackUrl, kind } = getData(cfg.id);
+
     lb.dataset.ch = String(cfg.ch);
-    codeEl.textContent = `${cfg.fig} · ${cfg.id.toUpperCase()}${url && kind === 'video' ? ' · VIDEO' : ''}`;
+    eraEl.textContent = `CHƯƠNG ${chInfo.roman} · ${chInfo.name.toUpperCase()}`;
+    codeEl.textContent = `${cfg.fig}${url && kind === 'video' ? ' · VIDEO' : ''}`;
+    secEl.textContent = secInfo ? `Mục ${String(secInfo.no).padStart(2, '0')} · ${secInfo.title}` : '';
     capEl.textContent = rec?.caption?.trim() || cfg.caption;
-    subEl.textContent = `${rec?.place?.trim() || cfg.place} · ${rec?.date?.trim() || cfg.date}`;
+    yearEl.textContent = rec?.date?.trim() || cfg.date;
+    placeEl.textContent = rec?.place?.trim() || cfg.place;
+
     if (url && kind === 'video') {
       stageEl.innerHTML = `<video src="${url}" controls autoplay playsinline></video>`;
     } else if (url) {
-      stageEl.innerHTML = `<img src="${url}" alt="${esc(capEl.textContent || '')}" referrerpolicy="no-referrer" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`;
+      stageEl.innerHTML = `<img src="${url}" alt="${esc(capEl.textContent || '')}" referrerpolicy="no-referrer" decoding="async" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`;
       const img = stageEl.querySelector<HTMLImageElement>('img')!;
+      let triedFb = false;
+      img.addEventListener('error', () => {
+        if (!triedFb && fallbackUrl && img.src !== fallbackUrl) {
+          triedFb = true;
+          img.src = fallbackUrl;
+        } else {
+          stageEl.innerHTML = `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Không tải được tệp ảnh từ Google Drive</span></div>`;
+        }
+      });
       img.addEventListener('click', (ev) => {
         if (img.classList.contains('is-zoomed')) {
           resetImgZoom();
@@ -887,8 +952,8 @@ export function mountLightbox(
       if (media) {
         gsap.fromTo(
           media,
-          { scale: 0.88, force3D: true },
-          { scale: 1, duration: 0.3, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+          { scale: 0.9, opacity: 0.5, force3D: true },
+          { scale: 1, opacity: 1, duration: 0.3, ease: 'power3.out', force3D: true, clearProps: 'transform,opacity' },
         );
       }
     }
@@ -971,6 +1036,26 @@ export function mountLightbox(
     close();
     if (id) onEdit(id);
   });
+
+  // Mobile touch swipe navigation inside lightbox
+  let swipeX = 0;
+  stageEl.addEventListener(
+    'touchstart',
+    (ev) => {
+      swipeX = ev.touches[0]?.clientX || 0;
+    },
+    { passive: true },
+  );
+  stageEl.addEventListener(
+    'touchend',
+    (ev) => {
+      const dx = (ev.changedTouches[0]?.clientX || 0) - swipeX;
+      if (Math.abs(dx) > 48) {
+        render(curIdx + (dx < 0 ? 1 : -1), true);
+      }
+    },
+    { passive: true },
+  );
 
   window.addEventListener('keydown', (ev) => {
     if (curIdx < 0) return;

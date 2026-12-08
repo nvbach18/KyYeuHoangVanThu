@@ -1,11 +1,14 @@
 import './styles/base.css';
 import './styles/sections.css';
 
+import { mountAudioToggle } from './audio';
 import { AdminAuth } from './auth';
 import { FRAME, FRAMES, SECTION } from './data';
 import { Engine } from './engine';
 import type { FrameView } from './frame';
+import { appLog } from './logger';
 import { mountBackdropFlow, scheduleScrollRefresh } from './motion';
+import { mountPreloader } from './preloader';
 import { buildChapter1 } from './sections/ch1';
 import { buildChapter2 } from './sections/ch2';
 import { buildChapter3 } from './sections/ch3';
@@ -13,7 +16,6 @@ import { buildBridge12, buildBridge23, makeFactory } from './sections/shared';
 import { DEFAULT_META, HybridMemoryStorage, type MediaKind, type Meta, type Rec, type RecPatch } from './storage';
 import { mountThread } from './thread';
 import { buildPrologue, mountAdminModal, mountLightbox, mountQuickMenu, mountRail, mountStudio, type StudioCtrl } from './ui';
-import { appLog } from './logger';
 
 declare global {
   interface Window {
@@ -30,29 +32,62 @@ declare global {
   }
 }
 
+function showDriveNotice(message: string, onRetry?: () => void) {
+  const host = document.getElementById('drive-toast');
+  if (!host) return;
+  host.hidden = false;
+  host.innerHTML = `
+    <span class="dt-msg">${message.replace(/</g, '&lt;')}</span>
+    ${onRetry ? '<button type="button" class="dt-btn" id="dt-retry">Thử lại</button>' : ''}
+    <button type="button" class="dt-close" id="dt-close" aria-label="Đóng thông báo">✕</button>
+  `;
+  host.classList.add('is-visible');
+  host.querySelector('#dt-close')?.addEventListener('click', () => {
+    host.classList.remove('is-visible');
+    window.setTimeout(() => {
+      host.hidden = true;
+    }, 260);
+  });
+  host.querySelector('#dt-retry')?.addEventListener('click', () => {
+    host.classList.remove('is-visible');
+    onRetry?.();
+  });
+}
+
 async function boot() {
   appLog.installGlobalHooks();
   appLog.info('INIT', 'Khởi động The Memory Book (1967 – 2027)...');
+  const preloader = mountPreloader();
 
   const auth = new AdminAuth();
   const provider = new HybridMemoryStorage(auth);
 
   let studio: StudioCtrl | null = null;
   let lastSyncMsg = '';
+  let retryPull: (() => void) | undefined;
+
   provider.onStatus((st) => {
     studio?.setSyncStatus(st);
     if (st.state === 'idle') return;
     const sig = `${st.state}|${st.message}`;
     if (sig !== lastSyncMsg) {
       lastSyncMsg = sig;
-      if (st.state === 'error') appLog.err('DRIVE', st.message);
-      else if (st.state === 'saved') appLog.ok('DRIVE', st.message);
-      else if (st.state === 'local') appLog.warn('STORAGE', st.message);
-      else appLog.info('DRIVE', st.message);
+      if (st.state === 'error') {
+        appLog.err('DRIVE', st.message);
+        showDriveNotice(`Kết nối Google Drive tạm gián đoạn — đang dùng bản lưu trữ sẵn có.`, retryPull);
+      } else if (st.state === 'saved') {
+        appLog.ok('DRIVE', st.message);
+      } else if (st.state === 'local') {
+        appLog.warn('STORAGE', st.message);
+      } else {
+        appLog.info('DRIVE', st.message);
+      }
     }
   });
 
+  preloader.setProgress(0.24, 'Đang mở kho lưu trữ cục bộ & Google Drive...');
   await provider.init();
+  preloader.setProgress(0.66, 'Đang dàn trang 60 năm Mạch Nguồn...');
 
   let records = await provider.all();
   let meta: Meta = await provider.meta().catch(() => ({ ...DEFAULT_META }));
@@ -62,9 +97,14 @@ async function boot() {
   let lightbox!: ReturnType<typeof mountLightbox>;
   let adminModal!: ReturnType<typeof mountAdminModal>;
 
-  const getUrl = (id: string) => {
+  const getUrl = (id: string, maxWidth = 800) => {
     const r = records.get(id);
-    return r ? provider.url(r) : null;
+    return r ? provider.url(r, maxWidth) : null;
+  };
+
+  const getFallbackUrl = (id: string, maxWidth = 800) => {
+    const r = records.get(id);
+    return r ? provider.fallbackUrl(r, maxWidth) : null;
   };
 
   const getKind = (id: string): MediaKind => {
@@ -76,7 +116,14 @@ async function boot() {
     const v = views.get(id);
     if (!v) return;
     const r = records.get(id) ?? null;
-    v.apply(r, r ? provider.url(r) : null, r ? provider.mediaKind(r) : 'image');
+    // Fetch compact =w800 thumbnails for gallery cards; hero/cinema screen uses =w1200
+    const cardW = id === 's14-01' ? 1200 : 800;
+    v.apply(
+      r,
+      r ? provider.url(r, cardW) : null,
+      r ? provider.mediaKind(r) : 'image',
+      r ? provider.fallbackUrl(r, cardW) : null,
+    );
   };
 
   const hydrateAll = () => {
@@ -112,10 +159,12 @@ async function boot() {
     const sec = SECTION.get(secId);
     if (!sec) return;
     appLog.info('BATCH', `Tải hàng loạt ${files.length} tệp vào ${secId.toUpperCase()}...`);
-    const emptyIds = sec.frames.filter((f) => {
-      const r = records.get(f.id);
-      return !r?.blob && !r?.driveFileId;
-    }).map((f) => f.id);
+    const emptyIds = sec.frames
+      .filter((f) => {
+        const r = records.get(f.id);
+        return !r?.blob && !r?.driveFileId;
+      })
+      .map((f) => f.id);
     const allIds = sec.frames.map((f) => f.id);
     const queue = [...emptyIds, ...allIds.filter((id) => !emptyIds.includes(id))];
     for (let i = 0; i < files.length && i < queue.length; i++) {
@@ -156,7 +205,10 @@ async function boot() {
     views,
   );
 
+  // Replace static SEO fallback inside #root cleanly with the interactive scrollytelling app
   const root = document.getElementById('root')!;
+  root.innerHTML = '';
+
   const prologue = buildPrologue(
     engine,
     meta,
@@ -185,6 +237,7 @@ async function boot() {
     scheduleScrollRefresh('Đã đồng bộ lại tọa độ cuộn sau khi nạp Google Drive');
     appLog.ok('DATA', `Nạp xong ${populatedCount()} / ${FRAMES.length} khung tư liệu`);
   };
+  retryPull = () => void pullAndHydrate();
 
   const handleSignOut = () => {
     auth.signOut();
@@ -194,7 +247,12 @@ async function boot() {
 
   lightbox = mountLightbox(
     engine,
-    (id) => ({ rec: records.get(id) ?? null, url: getUrl(id), kind: getKind(id) }),
+    (id) => ({
+      rec: records.get(id) ?? null,
+      url: getUrl(id, 1600),
+      fallbackUrl: getFallbackUrl(id, 1600),
+      kind: getKind(id),
+    }),
     (id) => studio?.openInspector(id),
   );
 
@@ -216,7 +274,7 @@ async function boot() {
     engine,
     auth,
     getRec: (id): Rec | null => records.get(id) ?? null,
-    getUrl,
+    getUrl: (id) => getUrl(id, 800),
     getKind,
     getMeta: () => meta,
     populatedCount,
@@ -240,6 +298,7 @@ async function boot() {
   mountRail(engine);
   mountThread(engine);
   mountBackdropFlow(engine);
+  mountAudioToggle(engine);
   mountQuickMenu({
     engine,
     auth,
@@ -253,8 +312,12 @@ async function boot() {
 
   engine.start();
   scheduleScrollRefresh('Đã đồng bộ tọa độ ScrollTrigger sau khi nạp tư liệu', 220);
-  document.fonts.ready.then(() => {
-    scheduleScrollRefresh(undefined, 80);
+
+  // Resolve preloader gracefully once fonts settle (with fast cap so it never blocks)
+  preloader.setProgress(0.92, 'Hoàn thiện typography & hiệu ứng...');
+  Promise.race([document.fonts.ready, new Promise((ok) => window.setTimeout(ok, 450))]).then(() => {
+    preloader.finish();
+    scheduleScrollRefresh(undefined, 90);
   });
 
   window.__MEMORY_BOOK__ = {
@@ -269,4 +332,8 @@ async function boot() {
   };
 }
 
-void boot();
+boot().catch((err) => {
+  appLog.err('FATAL', err instanceof Error ? err.message : String(err));
+  document.getElementById('preloader')?.remove();
+  showDriveNotice('Có lỗi khởi tạo ứng dụng. Nhấn Thử lại để tải lại trang.', () => location.reload());
+});

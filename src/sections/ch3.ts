@@ -91,8 +91,8 @@ function buildS12(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   stage.innerHTML = `
     <div class="s12-orbit">
       <svg class="s12-rings" viewBox="0 0 1200 720" aria-hidden="true">
-        <ellipse cx="600" cy="360" rx="460" ry="185" fill="none" stroke="rgba(34,211,238,0.42)" stroke-width="1" transform="rotate(-8 600 360)" />
-        <ellipse cx="600" cy="360" rx="330" ry="128" fill="none" stroke="rgba(129,140,248,0.4)" stroke-width="1" stroke-dasharray="4 6" transform="rotate(-8 600 360)" />
+        <ellipse cx="600" cy="360" rx="460" ry="185" fill="none" stroke="rgba(59,91,219,0.34)" stroke-width="1.2" transform="rotate(-8 600 360)" />
+        <ellipse cx="600" cy="360" rx="330" ry="128" fill="none" stroke="rgba(224,109,59,0.36)" stroke-width="1.2" stroke-dasharray="4 6" transform="rotate(-8 600 360)" />
       </svg>
       <div class="s12-nodes"></div>
       <div class="s12-readout">
@@ -341,18 +341,18 @@ function buildS15(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     <div class="s15-sky">
       <div class="s15-horizon gpu" aria-hidden="true"></div>
       <svg class="s15-constellation gpu" viewBox="0 0 1200 220" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <polyline points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="rgba(34,211,238,0.18)" stroke-width="1.2" stroke-dasharray="4 6" />
-        <polyline class="s15-line-live" points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="#22D3EE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px rgba(34,211,238,0.85))" />
-        <line x1="60" y1="186" x2="1140" y2="186" stroke="rgba(129,140,248,0.5)" stroke-width="1" stroke-dasharray="4 6" />
+        <polyline points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="rgba(59,91,219,0.2)" stroke-width="1.4" stroke-dasharray="4 6" />
+        <polyline class="s15-line-live" points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="#3B5BDB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 2px 6px rgba(59,91,219,0.35))" />
+        <line x1="60" y1="186" x2="1140" y2="186" stroke="rgba(224,109,59,0.45)" stroke-width="1" stroke-dasharray="4 6" />
         ${[80, 230, 380, 530, 680, 830, 980, 1120]
           .map(
             (x, i) =>
-              `<circle class="s15-star" cx="${x}" cy="${[150, 90, 130, 70, 120, 80, 115, 60][i]}" r="5" fill="#67E8F9" />`,
+              `<circle class="s15-star" cx="${x}" cy="${[150, 90, 130, 70, 120, 80, 115, 60][i]}" r="5.5" fill="#E06D3B" stroke="#FFFFFF" stroke-width="1.5" />`,
           )
           .join('')}
-        <text x="68" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#7DD3FC">1967</text>
-        <text x="580" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#7DD3FC">2027</text>
-        <text x="1065" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#A5B4FC">TƯƠNG LAI →</text>
+        <text x="68" y="210" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#2A3E78">1967</text>
+        <text x="580" y="210" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#2A3E78">2027</text>
+        <text x="1065" y="210" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#B84B20">TƯƠNG LAI →</text>
       </svg>
       <div class="s15-row"></div>
       <footer class="s15-epilogue gpu">

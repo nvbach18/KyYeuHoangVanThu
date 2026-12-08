@@ -23,7 +23,7 @@ export interface FrameView {
   cfg: FrameCfg;
   root: HTMLElement;
   scrimEl: HTMLElement | null;
-  apply(rec: Rec | null, url: string | null, kind?: MediaKind): void;
+  apply(rec: Rec | null, url: string | null, kind?: MediaKind, fallbackUrl?: string | null): void;
 }
 
 const esc = (s: string) =>
@@ -56,7 +56,7 @@ function emptyMarkup(cfg: FrameCfg): string {
         <span class="f-cross-h"></span><span class="f-cross-v"></span>
         <div class="f-e-top">
           <span class="f-code">${esc(cfg.fig)}</span>
-          <span class="f-tag">LỚP HỌC / SÂN TRƯỜNG</span>
+          <span class="f-tag">THANH XUÂN · DẤU ẤN</span>
         </div>
         <div class="f-e-mid">
           <span class="f-e-num">${num}</span>
@@ -72,7 +72,7 @@ function emptyMarkup(cfg: FrameCfg): string {
       <span class="f-ret r-bl"></span><span class="f-ret r-br"></span>
       <div class="f-e-top">
         <span class="f-code">${esc(cfg.fig)}</span>
-        <span class="f-tag">ARCHIVE_NODE // ${num}</span>
+        <span class="f-tag">HƯỚNG TỚI 2027 // ${num}</span>
       </div>
       <div class="f-e-mid">
         <span class="f-e-num">${num}</span>
@@ -90,8 +90,10 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   root.dataset.section = cfg.sec;
   root.dataset.chapter = String(cfg.ch);
   root.dataset.has = 'false';
+  root.dataset.loading = 'false';
   root.dataset.kind = 'image';
 
+  const isAboveFold = cfg.sec === 's01';
   const tapeHtml = opts.tape ? '<span class="f-tape" aria-hidden="true"></span>' : '';
   const scrimHtml = opts.scrim ? `<span class="f-scrim f-scrim-${opts.scrim} gpu" aria-hidden="true"></span>` : '';
   const metaHtml = opts.hideMeta
@@ -108,7 +110,8 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   root.innerHTML = `
     ${tapeHtml}
     <div class="f-stage">
-      <img class="f-img" alt="${esc(cfg.caption)}" decoding="async" loading="lazy" referrerpolicy="no-referrer" />
+      <span class="f-skel" aria-hidden="true"></span>
+      <img class="f-img" alt="${esc(cfg.caption)}" decoding="async" loading="${isAboveFold ? 'eager' : 'lazy'}" referrerpolicy="no-referrer" />
       <video class="f-video" muted loop playsinline preload="metadata"></video>
       <span class="f-video-badge" aria-hidden="true">▶ VIDEO</span>
       ${emptyMarkup(cfg)}
@@ -132,6 +135,9 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
   const placeEl = root.querySelector<HTMLElement>('.f-place');
   const dateEl = root.querySelector<HTMLElement>('.f-date');
   const scrimEl = root.querySelector<HTMLElement>('.f-scrim');
+
+  let pendingFallback: string | null = null;
+  let triedFallback = false;
 
   const canEditNow = () => handlers.isAdmin() && !handlers.isExhibition();
 
@@ -181,9 +187,27 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
     if (f && isAcceptedFile(f)) handlers.upload(cfg.id, f);
   });
 
-  // Keep ScrollTrigger pin coordinates synced once remote Drive images finish loading
+  // Shimmer skeleton resolution + ScrollTrigger sync on image load
   img.addEventListener('load', () => {
+    root.dataset.loading = 'false';
+    root.dataset.error = 'false';
     if (root.dataset.has === 'true') scheduleScrollRefresh();
+  });
+
+  // Graceful fallback if primary Google Drive lh3 endpoint rate-limits or fails
+  img.addEventListener('error', () => {
+    if (!triedFallback && pendingFallback && img.src !== pendingFallback) {
+      triedFallback = true;
+      img.src = pendingFallback;
+      return;
+    }
+    root.dataset.loading = 'false';
+    root.dataset.error = 'true';
+    root.dataset.has = 'false';
+  });
+
+  video.addEventListener('loadeddata', () => {
+    root.dataset.loading = 'false';
   });
 
   // Auto-play muted preview video on hover only when populated
@@ -201,7 +225,7 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
     cfg,
     root,
     scrimEl,
-    apply(rec, url, kind = 'image') {
+    apply(rec, url, kind = 'image', fallbackUrl = null) {
       const cap = rec?.caption?.trim() || cfg.caption;
       const place = rec?.place?.trim() || cfg.place;
       const date = rec?.date?.trim() || cfg.date;
@@ -215,10 +239,14 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
       img.style.objectPosition = pos;
       video.style.objectPosition = pos;
       root.dataset.kind = kind;
+      root.dataset.error = 'false';
+      pendingFallback = fallbackUrl;
+      triedFallback = false;
 
       if (url && kind === 'video') {
         img.removeAttribute('src');
         if (video.src !== url) {
+          root.dataset.loading = 'true';
           video.src = url;
           video.load();
         }
@@ -226,16 +254,21 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
       } else if (url) {
         video.pause();
         video.removeAttribute('src');
-        img.loading = 'eager';
+        img.loading = isAboveFold ? 'eager' : 'lazy';
+        img.decoding = 'async';
         if (img.src !== url) {
+          root.dataset.loading = 'true';
           img.src = url;
-          img.decode().catch(() => {});
+          if (img.complete && img.naturalWidth > 0) {
+            root.dataset.loading = 'false';
+          }
         }
         root.dataset.has = 'true';
       } else {
         video.pause();
         video.removeAttribute('src');
         img.removeAttribute('src');
+        root.dataset.loading = 'false';
         root.dataset.has = 'false';
       }
     },

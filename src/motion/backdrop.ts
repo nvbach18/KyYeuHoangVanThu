@@ -4,20 +4,20 @@ import { clamp, ease } from './scroll';
 type RGB = readonly [number, number, number];
 
 interface OrbSpec {
-  x: number; // 0..1 normalized viewport X
-  y: number; // 0..1 normalized viewport Y
-  r: number; // radius relative to max(w, h)
+  x: number;
+  y: number;
+  r: number;
   color: RGB;
   alpha: number;
 }
 
 interface PaletteStop {
   selector: string;
-  anchorBias?: number; // 0 = top of element, 0.5 = center, 1 = bottom
+  anchorBias?: number;
   top: RGB;
   mid: RGB;
   bot: RGB;
-  angle: number; // degrees
+  angle: number;
   orbs: readonly [OrbSpec, OrbSpec, OrbSpec];
 }
 
@@ -26,320 +26,334 @@ interface MeasuredStop extends PaletteStop {
 }
 
 /**
- * 22-stop continuous atmospheric palette spanning all 3 chapters and transitions:
- * - Prologue + Ch I (1967): Vintage Vietnamese school yellow, sunlit ochre, roof-tile terracotta red (AAA dark ink)
- * - Bridge I→II: Organic sunlit ivory → pearl sky transition
- * - Ch II (1967–2027): Vivid red accents, crisp luminous white, pastel & ocean blue (AAA navy ink)
- * - Bridge II→III: Royal twilight azure → deep cosmic indigo transition
- * - Ch III (2027→): Futuristic deep-space slate, neon cyan & electric violet aurora (AAA light ink)
+ * 22-stop continuous atmospheric gradient palette:
+ * - Prologue + Ch I (1967 – Khởi Nguồn): Warm archival sepia, antique parchment & muted metallic gold
+ * - Bridge I→II: Organic warm antique parchment dissolving through twilight dusk into heritage navy
+ * - Ch II (Thanh Xuân & Dấu Ấn): Deep heritage navy / twilight indigo with subtle warm amber accents
+ * - Bridge II→III: Twilight indigo brightening through dawn-rose horizon into modern morning light
+ * - Ch III (Hướng Tới 2027): Luminous modern dawn palette with sunlit champagne, rose-pearl & sky-glass highlights
  */
 const STOPS: PaletteStop[] = [
-  // Prologue — Archival sunlit heritage cover
+  // Prologue — Antique archival parchment & muted metallic gold sheen
   {
     selector: '#prologue',
     anchorBias: 0.25,
-    top: [252, 242, 206],
-    mid: [242, 221, 152],
-    bot: [231, 198, 118],
+    top: [250, 241, 221],
+    mid: [238, 220, 184],
+    bot: [223, 198, 150],
     angle: 164,
     orbs: [
-      { x: 0.20, y: 0.18, r: 0.58, color: [255, 250, 228], alpha: 0.62 },
-      { x: 0.84, y: 0.80, r: 0.54, color: [188, 56, 36], alpha: 0.14 },
-      { x: 0.72, y: 0.22, r: 0.44, color: [242, 196, 86], alpha: 0.26 },
+      { x: 0.22, y: 0.18, r: 0.60, color: [255, 251, 238], alpha: 0.65 },
+      { x: 0.84, y: 0.80, r: 0.56, color: [188, 134, 52], alpha: 0.22 },
+      { x: 0.74, y: 0.24, r: 0.46, color: [168, 86, 52], alpha: 0.10 },
     ],
   },
-  // S01 — Dấu mốc khởi nguồn (1967 warm desk ochre + brick roof glow)
+  // S01 — Dấu mốc khởi nguồn (warm antique parchment & sepia shadow)
   {
     selector: '#s01',
     anchorBias: 0.35,
-    top: [248, 233, 180],
-    mid: [240, 217, 144],
-    bot: [228, 194, 112],
+    top: [247, 236, 210],
+    mid: [235, 214, 174],
+    bot: [219, 191, 142],
     angle: 170,
     orbs: [
-      { x: 0.50, y: 0.44, r: 0.55, color: [255, 247, 218], alpha: 0.56 },
-      { x: 0.86, y: 0.76, r: 0.52, color: [179, 48, 31], alpha: 0.16 },
-      { x: 0.14, y: 0.24, r: 0.46, color: [224, 152, 68], alpha: 0.18 },
+      { x: 0.50, y: 0.42, r: 0.56, color: [255, 249, 232], alpha: 0.58 },
+      { x: 0.86, y: 0.78, r: 0.54, color: [180, 126, 48], alpha: 0.22 },
+      { x: 0.14, y: 0.24, r: 0.46, color: [158, 92, 54], alpha: 0.11 },
     ],
   },
-  // S02 — Những người đặt nền móng (warm amber-gold 35mm darkroom light)
+  // S02 — Những người đặt nền móng (golden-sepia 35mm darkroom glow)
   {
     selector: '#s02',
     anchorBias: 0.35,
-    top: [245, 225, 162],
-    mid: [236, 204, 128],
-    bot: [224, 180, 104],
+    top: [243, 229, 196],
+    mid: [228, 204, 158],
+    bot: [212, 182, 132],
     angle: 178,
     orbs: [
-      { x: 0.50, y: 0.38, r: 0.52, color: [255, 245, 210], alpha: 0.52 },
-      { x: 0.18, y: 0.82, r: 0.56, color: [176, 46, 30], alpha: 0.17 },
-      { x: 0.84, y: 0.24, r: 0.48, color: [242, 190, 82], alpha: 0.24 },
+      { x: 0.50, y: 0.38, r: 0.54, color: [255, 248, 226], alpha: 0.52 },
+      { x: 0.18, y: 0.82, r: 0.56, color: [172, 114, 44], alpha: 0.24 },
+      { x: 0.84, y: 0.22, r: 0.48, color: [214, 168, 86], alpha: 0.24 },
     ],
   },
-  // S03 — Postcard 1967 (sun-baked terracotta cream & vintage parchment)
+  // S03 — Postcard 1967 (warm archival cream & aged bronze tint)
   {
     selector: '#s03',
     anchorBias: 0.35,
-    top: [249, 232, 182],
-    mid: [242, 214, 146],
-    bot: [232, 190, 124],
+    top: [247, 235, 208],
+    mid: [236, 214, 176],
+    bot: [221, 192, 148],
     angle: 186,
     orbs: [
-      { x: 0.26, y: 0.26, r: 0.56, color: [255, 248, 226], alpha: 0.56 },
-      { x: 0.78, y: 0.68, r: 0.56, color: [194, 62, 42], alpha: 0.17 },
-      { x: 0.16, y: 0.78, r: 0.46, color: [236, 178, 86], alpha: 0.22 },
+      { x: 0.24, y: 0.24, r: 0.58, color: [255, 250, 236], alpha: 0.58 },
+      { x: 0.78, y: 0.72, r: 0.56, color: [176, 98, 56], alpha: 0.18 },
+      { x: 0.16, y: 0.78, r: 0.48, color: [204, 154, 72], alpha: 0.22 },
     ],
   },
-  // Breathing Interlude I — Luminous serene buttermilk ivory
+  // Breathing Interlude I — Serene sunlit vellum ivory
   {
     selector: '.interlude-ch1',
     anchorBias: 0.5,
-    top: [253, 246, 218],
-    mid: [247, 233, 180],
-    bot: [240, 218, 152],
+    top: [252, 246, 230],
+    mid: [245, 234, 206],
+    bot: [234, 216, 178],
     angle: 176,
     orbs: [
-      { x: 0.50, y: 0.48, r: 0.62, color: [255, 252, 238], alpha: 0.62 },
-      { x: 0.82, y: 0.22, r: 0.44, color: [188, 54, 36], alpha: 0.10 },
-      { x: 0.18, y: 0.82, r: 0.48, color: [240, 198, 96], alpha: 0.18 },
+      { x: 0.50, y: 0.48, r: 0.64, color: [255, 253, 244], alpha: 0.65 },
+      { x: 0.82, y: 0.22, r: 0.46, color: [194, 142, 62], alpha: 0.16 },
+      { x: 0.18, y: 0.82, r: 0.48, color: [176, 102, 58], alpha: 0.12 },
     ],
   },
-  // S04 — Địa điểm trường & Bản đồ 1967 (cartographic honey-sand & ochre)
+  // S04 — Bản đồ hành trình (cartographic sepia parchment)
   {
     selector: '#s04',
     anchorBias: 0.35,
-    top: [247, 230, 174],
-    mid: [238, 211, 138],
-    bot: [228, 192, 118],
+    top: [245, 232, 200],
+    mid: [232, 210, 166],
+    bot: [218, 190, 142],
     angle: 168,
     orbs: [
-      { x: 0.32, y: 0.22, r: 0.52, color: [255, 248, 220], alpha: 0.50 },
-      { x: 0.76, y: 0.78, r: 0.56, color: [179, 48, 31], alpha: 0.15 },
-      { x: 0.20, y: 0.72, r: 0.48, color: [224, 166, 74], alpha: 0.20 },
+      { x: 0.32, y: 0.20, r: 0.54, color: [255, 249, 232], alpha: 0.52 },
+      { x: 0.76, y: 0.78, r: 0.56, color: [178, 122, 48], alpha: 0.22 },
+      { x: 0.18, y: 0.74, r: 0.48, color: [168, 86, 52], alpha: 0.14 },
     ],
   },
-  // S05 — Tủ phiếu truyền thống (golden schoolyard dusk softening into ivory)
+  // S05 — Tủ phiếu truyền thống (golden dusk warming into evening)
   {
     selector: '#s05',
     anchorBias: 0.35,
-    top: [249, 234, 188],
-    mid: [244, 222, 164],
-    bot: [244, 228, 190],
+    top: [244, 230, 198],
+    mid: [232, 210, 170],
+    bot: [214, 188, 152],
     angle: 182,
     orbs: [
-      { x: 0.54, y: 0.30, r: 0.56, color: [255, 250, 232], alpha: 0.56 },
-      { x: 0.22, y: 0.78, r: 0.52, color: [198, 52, 38], alpha: 0.14 },
-      { x: 0.86, y: 0.74, r: 0.50, color: [214, 234, 248], alpha: 0.20 },
+      { x: 0.52, y: 0.28, r: 0.56, color: [255, 248, 228], alpha: 0.50 },
+      { x: 0.24, y: 0.78, r: 0.52, color: [182, 118, 52], alpha: 0.22 },
+      { x: 0.84, y: 0.80, r: 0.52, color: [68, 84, 128], alpha: 0.16 },
     ],
   },
-  // Bridge I→II — Warm ivory dawn melting into bright sky mist
+  // Bridge I→II (top) — Golden sunset twilight transition into heritage navy
   {
     selector: '#bridge-12',
-    anchorBias: 0.5,
-    top: [252, 247, 232],
-    mid: [246, 250, 255],
-    bot: [228, 243, 254],
+    anchorBias: 0.08,
+    top: [194, 166, 134],
+    mid: [96, 98, 134],
+    bot: [34, 52, 92],
     angle: 174,
     orbs: [
-      { x: 0.18, y: 0.24, r: 0.54, color: [248, 222, 146], alpha: 0.30 },
-      { x: 0.82, y: 0.78, r: 0.58, color: [122, 198, 246], alpha: 0.32 },
-      { x: 0.52, y: 0.48, r: 0.46, color: [224, 38, 45], alpha: 0.08 },
+      { x: 0.22, y: 0.18, r: 0.56, color: [242, 194, 110], alpha: 0.34 },
+      { x: 0.80, y: 0.82, r: 0.60, color: [24, 48, 98], alpha: 0.48 },
+      { x: 0.50, y: 0.50, r: 0.48, color: [245, 183, 73], alpha: 0.16 },
     ],
   },
-  // S06 — Sáu mươi năm phát triển (crisp porcelain white → pastel ocean blue)
+  // Bridge I→II (bottom) — Arrival in Deep Heritage Navy
+  {
+    selector: '#bridge-12',
+    anchorBias: 0.88,
+    top: [16, 32, 68],
+    mid: [12, 26, 56],
+    bot: [10, 22, 48],
+    angle: 170,
+    orbs: [
+      { x: 0.78, y: 0.24, r: 0.56, color: [245, 183, 73], alpha: 0.16 },
+      { x: 0.22, y: 0.78, r: 0.58, color: [48, 92, 168], alpha: 0.24 },
+      { x: 0.52, y: 0.50, r: 0.46, color: [92, 118, 196], alpha: 0.14 },
+    ],
+  },
+  // S06 — Sáu mươi năm phát triển (deep heritage navy + subtle warm amber aura)
   {
     selector: '#s06',
     anchorBias: 0.28,
-    top: [252, 254, 255],
-    mid: [236, 247, 255],
-    bot: [213, 237, 253],
-    angle: 168,
+    top: [12, 25, 54],
+    mid: [18, 37, 76],
+    bot: [14, 29, 64],
+    angle: 166,
     orbs: [
-      { x: 0.84, y: 0.16, r: 0.58, color: [108, 194, 248], alpha: 0.28 },
-      { x: 0.12, y: 0.84, r: 0.50, color: [224, 38, 45], alpha: 0.09 },
-      { x: 0.46, y: 0.42, r: 0.56, color: [255, 255, 255], alpha: 0.72 },
+      { x: 0.82, y: 0.18, r: 0.58, color: [245, 183, 73], alpha: 0.16 },
+      { x: 0.16, y: 0.82, r: 0.58, color: [52, 98, 178], alpha: 0.26 },
+      { x: 0.48, y: 0.44, r: 0.50, color: [34, 68, 134], alpha: 0.22 },
     ],
   },
-  // S07 — Ba trụ cột (luminous white-blush & vivid pastel cerulean weave)
+  // S07 — Ba trụ cột Asymmetric Bento Gallery (twilight navy-indigo + golden warmth)
   {
     selector: '#s07',
     anchorBias: 0.42,
-    top: [255, 249, 250],
-    mid: [239, 247, 255],
-    bot: [210, 235, 252],
+    top: [16, 28, 62],
+    mid: [24, 42, 86],
+    bot: [16, 30, 68],
     angle: 158,
     orbs: [
-      { x: 0.16, y: 0.22, r: 0.54, color: [224, 38, 45], alpha: 0.12 },
-      { x: 0.84, y: 0.76, r: 0.60, color: [36, 154, 232], alpha: 0.24 },
-      { x: 0.54, y: 0.36, r: 0.52, color: [255, 255, 255], alpha: 0.66 },
+      { x: 0.18, y: 0.24, r: 0.56, color: [245, 176, 68], alpha: 0.18 },
+      { x: 0.84, y: 0.76, r: 0.60, color: [76, 108, 196], alpha: 0.24 },
+      { x: 0.54, y: 0.42, r: 0.50, color: [38, 72, 144], alpha: 0.20 },
     ],
   },
-  // S08 — Tám tổ chuyên môn (crisp architectural azure-white)
+  // S08 — Tám tổ chuyên môn (royal twilight slate-indigo)
   {
     selector: '#s08',
     anchorBias: 0.35,
-    top: [244, 250, 255],
-    mid: [226, 243, 254],
-    bot: [200, 230, 251],
+    top: [14, 24, 54],
+    mid: [22, 36, 78],
+    bot: [18, 29, 68],
     angle: 176,
     orbs: [
-      { x: 0.78, y: 0.24, r: 0.58, color: [56, 174, 244], alpha: 0.26 },
-      { x: 0.20, y: 0.78, r: 0.50, color: [224, 38, 45], alpha: 0.09 },
-      { x: 0.42, y: 0.18, r: 0.54, color: [255, 255, 255], alpha: 0.68 },
+      { x: 0.78, y: 0.24, r: 0.58, color: [240, 174, 72], alpha: 0.16 },
+      { x: 0.20, y: 0.78, r: 0.56, color: [96, 114, 206], alpha: 0.22 },
+      { x: 0.46, y: 0.20, r: 0.50, color: [48, 86, 162], alpha: 0.20 },
     ],
   },
-  // Breathing Interlude II — Pure airy cloud-white into gentle aqua
+  // Breathing Interlude II — Calm deep heritage indigo night sky
   {
     selector: '.interlude-ch2',
     anchorBias: 0.5,
-    top: [255, 255, 255],
-    mid: [243, 250, 255],
-    bot: [224, 242, 254],
+    top: [11, 21, 46],
+    mid: [17, 32, 68],
+    bot: [13, 25, 56],
     angle: 180,
     orbs: [
-      { x: 0.50, y: 0.48, r: 0.64, color: [255, 255, 255], alpha: 0.76 },
-      { x: 0.86, y: 0.82, r: 0.48, color: [96, 188, 246], alpha: 0.24 },
-      { x: 0.14, y: 0.18, r: 0.44, color: [224, 38, 45], alpha: 0.08 },
+      { x: 0.50, y: 0.48, r: 0.62, color: [245, 188, 88], alpha: 0.14 },
+      { x: 0.86, y: 0.80, r: 0.50, color: [72, 106, 186], alpha: 0.20 },
+      { x: 0.14, y: 0.20, r: 0.46, color: [52, 84, 162], alpha: 0.18 },
     ],
   },
-  // S09 — Bức tường Thanh xuân (fresh coastal cerulean & sunlit sky glow)
+  // S09 — Bức tường Thanh xuân (warm lantern amber glow inside twilight indigo)
   {
     selector: '#s09',
     anchorBias: 0.35,
-    top: [237, 248, 255],
-    mid: [215, 238, 253],
-    bot: [192, 226, 250],
+    top: [16, 28, 60],
+    mid: [26, 40, 84],
+    bot: [22, 34, 76],
     angle: 192,
     orbs: [
-      { x: 0.50, y: 0.46, r: 0.56, color: [255, 255, 255], alpha: 0.58 },
-      { x: 0.18, y: 0.28, r: 0.54, color: [14, 146, 228], alpha: 0.22 },
-      { x: 0.84, y: 0.78, r: 0.48, color: [224, 38, 45], alpha: 0.10 },
+      { x: 0.50, y: 0.46, r: 0.56, color: [245, 183, 73], alpha: 0.20 },
+      { x: 0.18, y: 0.28, r: 0.56, color: [98, 112, 204], alpha: 0.24 },
+      { x: 0.84, y: 0.78, r: 0.50, color: [224, 138, 72], alpha: 0.14 },
     ],
   },
-  // S10 — Trở về mái trường xưa (luminous white-sky cooling subtly toward twilight)
+  // S10 — Trở về mái trường xưa (pre-dawn royal indigo warming on the horizon)
   {
     selector: '#s10',
     anchorBias: 0.4,
-    top: [244, 250, 255],
-    mid: [224, 240, 254],
-    bot: [204, 228, 250],
+    top: [18, 30, 66],
+    mid: [28, 42, 88],
+    bot: [42, 54, 104],
     angle: 184,
     orbs: [
-      { x: 0.26, y: 0.20, r: 0.56, color: [255, 255, 255], alpha: 0.66 },
-      { x: 0.76, y: 0.84, r: 0.58, color: [76, 142, 232], alpha: 0.22 },
-      { x: 0.86, y: 0.22, r: 0.44, color: [224, 38, 45], alpha: 0.08 },
+      { x: 0.26, y: 0.20, r: 0.56, color: [106, 126, 212], alpha: 0.24 },
+      { x: 0.76, y: 0.84, r: 0.58, color: [242, 178, 118], alpha: 0.22 },
+      { x: 0.86, y: 0.22, r: 0.46, color: [245, 183, 73], alpha: 0.14 },
     ],
   },
-  // Bridge II→III (top) — Electric twilight sky (prevents flat gray dip)
+  // Bridge II→III (top) — First break of dawn (indigo melting into apricot-rose sky)
   {
     selector: '#bridge-23',
-    anchorBias: 0.05,
-    top: [164, 206, 244],
-    mid: [82, 128, 198],
-    bot: [34, 58, 118],
+    anchorBias: 0.06,
+    top: [66, 78, 132],
+    mid: [142, 134, 176],
+    bot: [226, 192, 174],
     angle: 176,
     orbs: [
-      { x: 0.50, y: 0.16, r: 0.58, color: [212, 236, 255], alpha: 0.42 },
-      { x: 0.78, y: 0.76, r: 0.58, color: [34, 211, 238], alpha: 0.28 },
-      { x: 0.22, y: 0.72, r: 0.56, color: [129, 140, 248], alpha: 0.26 },
+      { x: 0.50, y: 0.82, r: 0.60, color: [255, 224, 186], alpha: 0.46 },
+      { x: 0.22, y: 0.24, r: 0.56, color: [72, 92, 166], alpha: 0.34 },
+      { x: 0.80, y: 0.54, r: 0.52, color: [244, 172, 148], alpha: 0.28 },
     ],
   },
-  // Bridge II→III (bottom) — Deep cosmos entry
+  // Bridge II→III (bottom) — Luminous sunrise horizon opening Chapter III
   {
     selector: '#bridge-23',
     anchorBias: 0.88,
-    top: [12, 22, 54],
-    mid: [9, 17, 42],
-    bot: [7, 11, 26],
+    top: [252, 242, 236],
+    mid: [248, 245, 252],
+    bot: [232, 242, 254],
     angle: 172,
     orbs: [
-      { x: 0.76, y: 0.22, r: 0.56, color: [34, 211, 238], alpha: 0.24 },
-      { x: 0.22, y: 0.80, r: 0.58, color: [129, 140, 248], alpha: 0.24 },
-      { x: 0.52, y: 0.48, r: 0.46, color: [56, 189, 248], alpha: 0.14 },
+      { x: 0.76, y: 0.22, r: 0.58, color: [255, 216, 178], alpha: 0.44 },
+      { x: 0.20, y: 0.80, r: 0.58, color: [164, 196, 252], alpha: 0.34 },
+      { x: 0.52, y: 0.48, r: 0.52, color: [255, 255, 255], alpha: 0.68 },
     ],
   },
-  // S11 — Diện mạo hôm nay (deep sapphire obsidian + optical neon cyan glow)
+  // S11 — Diện mạo hôm nay (luminous modern dawn: pearl-champagne & morning azure)
   {
     selector: '#s11',
     anchorBias: 0.35,
-    top: [7, 12, 29],
-    mid: [11, 24, 54],
-    bot: [8, 17, 42],
+    top: [255, 248, 242],
+    mid: [244, 247, 255],
+    bot: [228, 240, 254],
     angle: 166,
     orbs: [
-      { x: 0.74, y: 0.24, r: 0.58, color: [34, 211, 238], alpha: 0.26 },
-      { x: 0.22, y: 0.78, r: 0.56, color: [99, 102, 241], alpha: 0.22 },
-      { x: 0.50, y: 0.50, r: 0.44, color: [14, 165, 233], alpha: 0.16 },
+      { x: 0.76, y: 0.22, r: 0.58, color: [252, 206, 168], alpha: 0.38 },
+      { x: 0.20, y: 0.78, r: 0.58, color: [148, 192, 254], alpha: 0.34 },
+      { x: 0.50, y: 0.46, r: 0.54, color: [255, 255, 255], alpha: 0.72 },
     ],
   },
-  // S12 — Đổi mới để phát triển (cosmic midnight indigo + electric violet orbital nebula)
+  // S12 — Đổi mới để phát triển (airy dawn lavender-rose & crystalline sky)
   {
     selector: '#s12',
     anchorBias: 0.35,
-    top: [10, 14, 38],
-    mid: [18, 24, 62],
-    bot: [11, 16, 46],
+    top: [248, 245, 255],
+    mid: [240, 246, 255],
+    bot: [252, 238, 234],
     angle: 194,
     orbs: [
-      { x: 0.26, y: 0.28, r: 0.60, color: [167, 139, 250], alpha: 0.26 },
-      { x: 0.80, y: 0.74, r: 0.56, color: [34, 211, 238], alpha: 0.22 },
-      { x: 0.52, y: 0.46, r: 0.48, color: [129, 140, 248], alpha: 0.18 },
+      { x: 0.26, y: 0.26, r: 0.60, color: [192, 180, 252], alpha: 0.34 },
+      { x: 0.80, y: 0.74, r: 0.58, color: [252, 196, 162], alpha: 0.36 },
+      { x: 0.52, y: 0.46, r: 0.54, color: [255, 255, 255], alpha: 0.70 },
     ],
   },
-  // Breathing Interlude III — Calm deep starfield navy
+  // Breathing Interlude III — Pure luminous morning mist
   {
     selector: '.interlude-ch3',
     anchorBias: 0.5,
-    top: [6, 10, 24],
-    mid: [10, 19, 44],
-    bot: [7, 14, 34],
+    top: [255, 252, 248],
+    mid: [246, 249, 255],
+    bot: [236, 244, 255],
     angle: 180,
     orbs: [
-      { x: 0.50, y: 0.50, r: 0.58, color: [34, 211, 238], alpha: 0.16 },
-      { x: 0.18, y: 0.24, r: 0.48, color: [129, 140, 248], alpha: 0.14 },
-      { x: 0.82, y: 0.78, r: 0.46, color: [56, 189, 248], alpha: 0.14 },
+      { x: 0.50, y: 0.48, r: 0.64, color: [255, 255, 255], alpha: 0.76 },
+      { x: 0.18, y: 0.24, r: 0.50, color: [252, 212, 178], alpha: 0.32 },
+      { x: 0.82, y: 0.78, r: 0.52, color: [164, 194, 252], alpha: 0.30 },
     ],
   },
-  // S13 — Bồi dưỡng học sinh giỏi (prismatic teal-sapphire ascent)
+  // S13 — Bồi dưỡng học sinh giỏi (crisp sunlit sky-quartz & golden-apricot glow)
   {
     selector: '#s13',
     anchorBias: 0.35,
-    top: [7, 16, 36],
-    mid: [10, 29, 58],
-    bot: [13, 24, 58],
+    top: [242, 248, 255],
+    mid: [248, 246, 254],
+    bot: [254, 240, 226],
     angle: 160,
     orbs: [
-      { x: 0.78, y: 0.20, r: 0.58, color: [20, 216, 224], alpha: 0.26 },
-      { x: 0.20, y: 0.82, r: 0.56, color: [129, 140, 248], alpha: 0.24 },
-      { x: 0.52, y: 0.44, r: 0.48, color: [56, 189, 248], alpha: 0.16 },
+      { x: 0.78, y: 0.20, r: 0.58, color: [134, 196, 252], alpha: 0.34 },
+      { x: 0.22, y: 0.82, r: 0.58, color: [252, 200, 152], alpha: 0.38 },
+      { x: 0.52, y: 0.44, r: 0.54, color: [255, 255, 255], alpha: 0.68 },
     ],
   },
-  // S14 — Phóng sự Khát vọng (deep cinema obsidian + violet/cyan theater backlight)
+  // S14 — Phóng sự Khát vọng (warm rose-champagne & soft slate-blue dawn)
   {
     selector: '#s14',
     anchorBias: 0.35,
-    top: [6, 9, 23],
-    mid: [14, 17, 45],
-    bot: [9, 13, 35],
+    top: [254, 244, 238],
+    mid: [245, 245, 255],
+    bot: [230, 239, 254],
     angle: 174,
     orbs: [
-      { x: 0.50, y: 0.48, r: 0.54, color: [34, 211, 238], alpha: 0.22 },
-      { x: 0.16, y: 0.32, r: 0.54, color: [192, 92, 246], alpha: 0.20 },
-      { x: 0.84, y: 0.70, r: 0.54, color: [99, 102, 241], alpha: 0.22 },
+      { x: 0.50, y: 0.48, r: 0.56, color: [255, 255, 255], alpha: 0.68 },
+      { x: 0.16, y: 0.32, r: 0.56, color: [248, 192, 176], alpha: 0.34 },
+      { x: 0.84, y: 0.70, r: 0.56, color: [164, 184, 252], alpha: 0.34 },
     ],
   },
-  // S15 — Postcard Khát vọng & Phần kết (radiant horizon aurora 1967 → 2027 → Tương lai)
+  // S15 — Postcard Khát vọng & Phần kết (radiant 2027 golden-sky sunrise)
   {
     selector: '#s15',
     anchorBias: 0.55,
-    top: [7, 12, 30],
-    mid: [14, 27, 64],
-    bot: [20, 38, 86],
+    top: [238, 245, 255],
+    mid: [252, 244, 238],
+    bot: [254, 232, 206],
     angle: 180,
     orbs: [
-      { x: 0.50, y: 0.56, r: 0.64, color: [34, 211, 238], alpha: 0.28 },
-      { x: 0.20, y: 0.78, r: 0.56, color: [129, 140, 248], alpha: 0.26 },
-      { x: 0.82, y: 0.74, r: 0.54, color: [167, 139, 250], alpha: 0.24 },
+      { x: 0.50, y: 0.60, r: 0.64, color: [255, 214, 156], alpha: 0.44 },
+      { x: 0.20, y: 0.22, r: 0.56, color: [168, 196, 254], alpha: 0.34 },
+      { x: 0.82, y: 0.74, r: 0.54, color: [244, 178, 168], alpha: 0.32 },
     ],
   },
 ];
@@ -366,7 +380,6 @@ export function mountBackdropFlow(e: Engine) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return;
 
-  // Low-res offscreen buffer upscaled cleanly by the GPU compositor (0 banding, <0.15ms per draw)
   const W = 180;
   const H = 110;
   canvas.width = W;
@@ -387,7 +400,6 @@ export function mountBackdropFlow(e: Engine) {
       const y = r.top + sy + r.height * bias;
       list.push({ ...s, y });
     }
-    // Enforce monotonically increasing stop Y so interpolation never jumps backward
     for (let i = 1; i < list.length; i++) {
       if (list[i].y <= list[i - 1].y) list[i].y = list[i - 1].y + 80;
     }
@@ -424,11 +436,10 @@ export function mountBackdropFlow(e: Engine) {
     const bot = mixRgb(a.bot, b.bot, t);
     const ang = lerp(a.angle, b.angle, t);
 
-    // Subtle organic angle & orb sway only when motion is enabled
-    const sway = e.motion ? Math.sin(drift) : 0;
-    const sway2 = e.motion ? Math.cos(drift * 0.72) : 0;
+    // Subtle organic sway on desktop hover devices only (locked 60fps on touch)
+    const sway = e.motion && e.finePointer ? Math.sin(drift) : 0;
+    const sway2 = e.motion && e.finePointer ? Math.cos(drift * 0.72) : 0;
 
-    // Draw angled 3-stop base gradient
     const rad = ((ang + sway * 4) * Math.PI) / 180;
     const dx = Math.sin(rad) * W * 0.55;
     const dy = -Math.cos(rad) * H * 0.55;
@@ -439,7 +450,6 @@ export function mountBackdropFlow(e: Engine) {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Layer 3 organic radial atmospheric light washes
     const maxDim = Math.max(W, H);
     for (let i = 0; i < 3; i++) {
       const oa = a.orbs[i];
@@ -459,7 +469,6 @@ export function mountBackdropFlow(e: Engine) {
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Expose live sampled center gradient RGB for diagnostics (no style recalc)
     canvas.dataset.stop = t < 0.5 ? a.selector : b.selector;
     canvas.dataset.midRgb = `${mid[0]},${mid[1]},${mid[2]}`;
   };
@@ -470,9 +479,9 @@ export function mountBackdropFlow(e: Engine) {
   });
 
   e.subscribe((eng) => {
-    if (eng.motion) phase += 0.004;
+    if (eng.motion && eng.finePointer) phase += 0.004;
     const midY = eng.y + eng.vh * 0.5;
-    const key = eng.motion
+    const key = eng.motion && eng.finePointer
       ? `${Math.round(midY / 3)}|${Math.round(phase * 12)}`
       : `${Math.round(midY / 4)}`;
     if (key === lastKey) return;

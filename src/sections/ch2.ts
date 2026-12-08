@@ -42,8 +42,8 @@ function buildS06(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       <div class="s06-rail-wrap" aria-hidden="true">
         <span class="s06-cap-top">1967</span>
         <svg class="s06-svg-rail" viewBox="0 0 24 1000" preserveAspectRatio="none">
-          <line x1="12" y1="8" x2="12" y2="992" stroke="rgba(7, 90, 150, 0.2)" stroke-width="2" stroke-dasharray="6 6" />
-          <line class="s06-rail-live" x1="12" y1="8" x2="12" y2="992" stroke="#E0262D" stroke-width="3" stroke-linecap="round" />
+          <line x1="12" y1="8" x2="12" y2="992" stroke="rgba(245, 206, 126, 0.25)" stroke-width="2" stroke-dasharray="6 6" />
+          <line class="s06-rail-live" x1="12" y1="8" x2="12" y2="992" stroke="#F5B749" stroke-width="3" stroke-linecap="round" />
         </svg>
         <span class="s06-cap-bot">2027</span>
       </div>
@@ -263,7 +263,7 @@ function buildS06(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   return el;
 }
 
-/** Section 7: Tri-Pillar Kinetic Ribbon Weave */
+/** Section 7: Asymmetric Editorial Bento / Masonry Tri-Pillar Gallery */
 function buildS07(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   const el = document.createElement('section');
   el.id = sec.id;
@@ -271,63 +271,51 @@ function buildS07(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.appendChild(sectionHeader(sec, true));
 
   const pillars = [
-    { label: 'TRỤ CỘT I · CHI BỘ ĐẢNG', slice: sec.frames.slice(0, 3), dir: 1, tilt: -1.4 },
-    { label: 'TRỤ CỘT II · CÔNG ĐOÀN NHÀ TRƯỜNG', slice: sec.frames.slice(3, 6), dir: -1, tilt: 1.3 },
-    { label: 'TRỤ CỘT III · ĐOÀN TNCS HỒ CHÍ MINH', slice: sec.frames.slice(6, 8), dir: 1, tilt: -1.2 },
+    { label: 'TRỤ CỘT I · CHI BỘ ĐẢNG', era: '1967 – 2027 · ĐỊNH HƯỚNG', slice: sec.frames.slice(0, 3), dir: 1 },
+    { label: 'TRỤ CỘT II · CÔNG ĐOÀN NHÀ TRƯỜNG', era: '20.11 · ĐỒNG HÀNH', slice: sec.frames.slice(3, 6), dir: -1 },
+    { label: 'TRỤ CỘT III · ĐOÀN TNCS HỒ CHÍ MINH', era: '26.03 · TUỔI TRẺ', slice: sec.frames.slice(6, 8), dir: 1 },
   ];
 
   const field = document.createElement('div');
   field.className = 's07-field';
-  const tracks: { track: HTMLElement; dir: number; tilt: number }[] = [];
+  const tracks: { track: HTMLElement; dir: number }[] = [];
   const cards: HTMLElement[] = [];
 
   pillars.forEach((pil, idx) => {
     const band = document.createElement('div');
     band.className = `s07-band s07-band-${idx + 1}`;
-    band.innerHTML = `<div class="s07-band-lbl">${pil.label}</div><div class="s07-track gpu"></div>`;
+    band.innerHTML = `
+      <div class="s07-band-head">
+        <div class="s07-band-lbl">${pil.label}</div>
+        <span class="s07-era-chip">${pil.era}</span>
+      </div>
+      <div class="s07-track s07-bento gpu"></div>
+    `;
     const track = band.querySelector<HTMLElement>('.s07-track')!;
-    pil.slice.forEach((cfg) => {
-      const v = mk(cfg, { cls: 's07-card gpu' });
+    pil.slice.forEach((cfg, ci) => {
+      const heroCls = ci === 0 ? ' s07-bento-hero' : ` s07-bento-sub s07-bento-sub-${ci}`;
+      const v = mk(cfg, { cls: `s07-card${heroCls} gpu` });
       track.appendChild(v.root);
       cards.push(v.root);
     });
     field.appendChild(band);
-    tracks.push({ track, dir: pil.dir, tilt: pil.tilt });
+    tracks.push({ track, dir: pil.dir });
   });
 
   el.appendChild(field);
 
-  let lastP = 0.5;
+  // Subtle horizontal drift only on desktop fine-pointer devices (zero scroll-jacking on touch)
   range(e, field, (p) => {
-    lastP = p;
-    const mob = e.vw < 900;
-    const amp = mob ? 14 : 110;
-    const shift = (p - 0.5) * amp;
-    tracks.forEach((t) => {
-      const tilt = mob ? 0 : t.tilt;
-      t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${tilt}deg)`;
-    });
-  });
-
-  let curSkew = 0;
-  e.subscribe((eng) => {
-    if (!eng.isOn(el) || !eng.motion) return;
-    const mob = eng.vw < 900;
-    const amp = mob ? 14 : 110;
-    const velGain = mob ? 0.08 : 0.18;
-    const maxSkew = mob ? 2.6 : 5.5;
-    const targetSkew = clamp(eng.vel * velGain, -maxSkew, maxSkew);
-    if (Math.abs(targetSkew - curSkew) > 0.02 || Math.abs(curSkew) > 0.02) {
-      curSkew += (targetSkew - curSkew) * 0.16;
-      if (Math.abs(curSkew) < 0.03 && Math.abs(targetSkew) < 0.03) curSkew = 0;
-      const tr = `translate3d(0,0,0) skewY(${curSkew.toFixed(2)}deg) rotate3d(0,1,0,${(curSkew * 0.85).toFixed(2)}deg)`;
-      for (const c of cards) c.style.transform = tr;
-      const shift = (lastP - 0.5) * amp;
+    if (!e.finePointer || e.vw < 900) {
       tracks.forEach((t) => {
-        const tilt = mob ? 0 : t.tilt + curSkew * 0.14;
-        t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${tilt.toFixed(2)}deg)`;
+        t.track.style.transform = 'none';
       });
+      return;
     }
+    const shift = (p - 0.5) * 38;
+    tracks.forEach((t) => {
+      t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0)`;
+    });
   });
 
   e.cull(el, [...tracks.map((t) => t.track), ...cards]);

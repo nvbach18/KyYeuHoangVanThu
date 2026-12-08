@@ -69,19 +69,19 @@ export const CHAPTERS = [
   {
     ch: 2 as Ch,
     roman: 'II',
-    name: 'Tiếp nối',
+    name: 'Thanh Xuân & Dấu Ấn',
     year: '1967 → 2027',
     span: '06 — 10',
-    label: 'BIÊN NIÊN SỬ SÁU THẬP KỶ',
+    label: 'BIÊN NIÊN SỬ SÁU THẬP KỶ TIẾP NỐI',
     summary: 'Sáu mươi năm trưởng thành qua từng dãy lớp, ba trụ cột tổ chức, tám tổ chuyên môn và những thế hệ trở về.',
   },
   {
     ch: 3 as Ch,
     roman: 'III',
-    name: 'Vươn xa',
+    name: 'Hướng Tới 2027',
     year: '2027 →',
     span: '11 — 15',
-    label: 'KHÔNG GIAN TƯƠNG LAI · 2027',
+    label: 'BÌNH MINH HIỆN ĐẠI · VƯƠN XA TƯƠNG LAI',
     summary: 'Diện mạo hiện đại, đổi mới giáo dục STEM, đỉnh cao học thuật và khát vọng vươn xa của thế hệ Hoàng Văn Thụ.',
   },
 ];

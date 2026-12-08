@@ -346,16 +346,16 @@ function buildS04(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
         <svg class="s04-svg" viewBox="0 0 2400 1400" aria-hidden="true">
           <defs>
             <pattern id="map-grid" width="80" height="80" patternUnits="userSpaceOnUse">
-              <path d="M80 0H0V80" fill="none" stroke="rgba(110,52,30,0.16)" stroke-width="1" />
+              <path d="M80 0H0V80" fill="none" stroke="rgba(125,70,18,0.16)" stroke-width="1" />
             </pattern>
           </defs>
           <rect width="2400" height="1400" fill="url(#map-grid)" />
-          <path d="${pathD}" fill="none" stroke="rgba(179,48,31,0.22)" stroke-width="3" stroke-dasharray="10 8" stroke-linecap="round" />
-          <path class="s04-route-live" d="${pathD}" fill="none" stroke="#B3301F" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="${pathD}" fill="none" stroke="rgba(125,70,18,0.24)" stroke-width="3" stroke-dasharray="10 8" stroke-linecap="round" />
+          <path class="s04-route-live" d="${pathD}" fill="none" stroke="#A66622" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
           ${pts
             .map(
               ([x, y], i) =>
-                `<g class="s04-pin${i === 0 ? ' is-reached is-current' : ''}" transform="translate(${x},${y})"><circle class="s04-pin-halo" r="24" fill="rgba(179,48,31,0.16)" /><circle class="s04-pin-ring" r="16" fill="#F6E7B0" stroke="#8E2219" stroke-width="3" /><circle class="s04-pin-core" r="5" fill="#B3301F" /><text x="26" y="6" font-family="JetBrains Mono, monospace" font-size="15" font-weight="600" fill="#4A2A1A">SITE 0${i + 1}</text></g>`,
+                `<g class="s04-pin${i === 0 ? ' is-reached is-current' : ''}" transform="translate(${x},${y})"><circle class="s04-pin-halo" r="24" fill="rgba(166,102,34,0.18)" /><circle class="s04-pin-ring" r="16" fill="#FDF7EA" stroke="#7D4612" stroke-width="3" /><circle class="s04-pin-core" r="5" fill="#A66622" /><text x="26" y="6" font-family="JetBrains Mono, monospace" font-size="15" font-weight="600" fill="#3B2518">SITE 0${i + 1}</text></g>`,
             )
             .join('')}
         </svg>

@@ -32,6 +32,7 @@ const PHYSICS = [
  */
 export class Engine {
   readonly motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  readonly finePointer = matchMedia('(hover: hover)').matches;
   lenis: Lenis | null = null;
   y = 0;
   vel = 0;
@@ -141,7 +142,7 @@ export class Engine {
 
   start() {
     this.layers = ['.bd-grain', '.bd-grid', '.bd-light'].map((s) => document.querySelector<HTMLElement>(s)!);
-    if (this.motion) {
+    if (this.motion && this.finePointer) {
       this.lenis = createSmoothScroll({ lerp: this.phys.lerp, wheelMultiplier: this.phys.wheel });
     }
     ScrollTrigger.addEventListener('refresh', () => this.measure());

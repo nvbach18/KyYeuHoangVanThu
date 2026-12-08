@@ -1,10 +1,10 @@
 import { clamp, type Engine } from './engine';
 
 type RGB = [number, number, number];
-const BRASS: RGB = [166, 40, 28]; // Ch.I — heritage roof-tile red on old school-yellow lime wash
-const NAVY: RGB = [224, 36, 44]; // Ch.II — vivid red on white & pastel ocean blue
-const OCEAN: RGB = [3, 105, 161]; // Ch.II — ocean-blue decade ticks
-const SKY: RGB = [34, 211, 238]; // Ch.III — neon cyan beam on deep futuristic space
+const BRASS: RGB = [156, 98, 34]; // Ch.I — warm archival sepia & muted metallic gold
+const NAVY: RGB = [245, 183, 73]; // Ch.II — warm heritage amber over deep heritage navy
+const OCEAN: RGB = [245, 206, 126]; // Ch.II — soft warm-gold decade ruler ticks on navy
+const SKY: RGB = [59, 91, 219]; // Ch.III — luminous modern dawn cobalt-indigo
 const mix = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as RGB;
 const rgba = (c: RGB, a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
@@ -161,7 +161,7 @@ export function mountThread(e: Engine) {
     }
 
     // Chapter II ruler ticks (decades & lustrums)
-    ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
     for (let yr = 1967; yr <= 2027; yr += 5) {
       const sy = docYOfYear(yr) - e.y;
       if (sy < -10 || sy > e.vh + 10 || !e.chTop[2]) continue;
