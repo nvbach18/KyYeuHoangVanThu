@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import { appLog } from './logger';
 
 gsap.registerPlugin(ScrollTrigger);
 gsap.config({ force3D: true, nullTargetWarn: false });
@@ -9,6 +10,8 @@ ScrollTrigger.config({ ignoreMobileResize: true });
 export const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 export const ease = (t: number) => t * t * (3 - 2 * t);
 export const DESK = '(min-width: 900px)';
+
+const CHAPTER_LABELS = ['Bìa kỷ yếu', 'Chương I · Khởi nguồn', 'Chương II · Tiếp nối', 'Chương III · Vươn xa'];
 
 interface Box { el: HTMLElement; nodes: HTMLElement[]; top: number; bottom: number; on: boolean }
 interface Span { top: number; bottom: number }
@@ -35,13 +38,17 @@ export class Engine {
   docH = 1;
   chapter = 0;
   chTop = [0, 0, 0, 0];
+  autoScroll = false;
+  autoSpeed = 1;
   private boxes: Box[] = [];
   private b12: Span = { top: 0, bottom: 1 };
   private b23: Span = { top: 0, bottom: 1 };
   private snaps: number[] = [];
   private subs = new Set<(e: Engine) => void>();
   private measureSubs = new Set<() => void>();
+  private autoSubs = new Set<(on: boolean, speed: number) => void>();
   private idle = 0;
+  private lastTime = 0;
   private phys = { ...PHYSICS[0] };
   private layers: HTMLElement[] = [];
   private lastBlend = '';
@@ -59,6 +66,42 @@ export class Engine {
   }
   onMeasure(fn: () => void) {
     this.measureSubs.add(fn);
+  }
+  onAutoScroll(fn: (on: boolean, speed: number) => void) {
+    this.autoSubs.add(fn);
+    fn(this.autoScroll, this.autoSpeed);
+  }
+
+  private emitAuto() {
+    this.autoSubs.forEach((fn) => fn(this.autoScroll, this.autoSpeed));
+  }
+
+  setAutoScroll(on: boolean, reason?: string) {
+    if (on && this.y >= this.docH - 4) {
+      if (this.lenis) this.lenis.scrollTo(0, { immediate: true, force: true });
+      else window.scrollTo(0, 0);
+      this.y = 0;
+    }
+    if (this.autoScroll === on) return;
+    this.autoScroll = on;
+    this.lastTime = 0;
+    this.emitAuto();
+    if (on) {
+      appLog.ok('SCROLL', reason || `Bật tự động cuộn (${this.autoSpeed}×)`);
+    } else {
+      appLog.info('SCROLL', reason || 'Đã dừng tự động cuộn');
+    }
+  }
+
+  setAutoSpeed(speed: number) {
+    if (this.autoSpeed === speed) return;
+    this.autoSpeed = speed;
+    this.emitAuto();
+    appLog.info('SCROLL', `Tốc độ tự cuộn: ${speed}×`);
+  }
+
+  toggleAutoScroll() {
+    this.setAutoScroll(!this.autoScroll);
   }
 
   measure() {
@@ -115,13 +158,48 @@ export class Engine {
       roTimer = window.setTimeout(() => ScrollTrigger.refresh(), 120);
     });
     ro.observe(rootEl);
+
+    // Politely pause auto-scroll when the reader interacts directly with the page
+    const pauseOnUser = (ev: Event) => {
+      if (!this.autoScroll) return;
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest('#quick-menu')) return;
+      this.setAutoScroll(false, 'Tạm dừng tự cuộn (người dùng tương tác)');
+    };
+    window.addEventListener('wheel', pauseOnUser, { passive: true });
+    window.addEventListener('touchstart', pauseOnUser, { passive: true });
+    window.addEventListener('keydown', (ev) => {
+      if (!this.autoScroll) return;
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(ev.key)) {
+        const target = ev.target as HTMLElement | null;
+        if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+        this.setAutoScroll(false, 'Tạm dừng tự cuộn (phím điều hướng)');
+      }
+    });
+
     this.measure();
     gsap.ticker.lagSmoothing(0);
     gsap.ticker.add(this.tick);
   }
 
   private tick = (time: number) => {
+    const dt = this.lastTime ? clamp(time - this.lastTime, 0, 0.05) : 0.016;
+    this.lastTime = time;
+
     const l = this.lenis;
+    if (this.autoScroll) {
+      const pxPerSec = (this.vw < 900 ? 115 : 155) * this.autoSpeed;
+      const nextY = this.y + pxPerSec * dt;
+      if (nextY >= this.docH - 1) {
+        if (l) l.scrollTo(this.docH, { immediate: true, force: true });
+        else window.scrollTo(0, this.docH);
+        this.setAutoScroll(false, 'Đã đến cuối hành trình 1967 – 2027');
+      } else {
+        if (l) l.scrollTo(nextY, { immediate: true, force: true });
+        else window.scrollTo(0, nextY);
+      }
+    }
+
     if (l) {
       l.raf(time * 1000);
       this.y = l.scroll;
@@ -147,6 +225,7 @@ export class Engine {
     if (ch !== this.chapter) {
       this.chapter = ch;
       document.body.dataset.chapter = String(ch);
+      appLog.info('CHƯƠNG', `Đang xem ${CHAPTER_LABELS[ch]}`);
     }
     if (l) {
       const t = PHYSICS[ch];
@@ -173,7 +252,7 @@ export class Engine {
 
   /** Chapter II magnetic Swiss snap (desktop wheel): once the reader settles near a headline, glide onto its baseline. */
   private snap(l: Lenis, ch: number) {
-    if (ch !== 2 || l.isScrolling || this.vw < 900) {
+    if (this.autoScroll || ch !== 2 || l.isScrolling || this.vw < 900) {
       this.idle = 0;
       return;
     }

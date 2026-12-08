@@ -11,7 +11,8 @@ import { buildChapter3 } from './sections/ch3';
 import { buildBridge12, buildBridge23, makeFactory } from './sections/shared';
 import { DEFAULT_META, HybridMemoryStorage, type MediaKind, type Meta, type Rec, type RecPatch } from './storage';
 import { mountThread } from './thread';
-import { buildPrologue, mountAdminModal, mountLightbox, mountRail, mountStudio, type StudioCtrl } from './ui';
+import { buildPrologue, mountAdminModal, mountLightbox, mountQuickMenu, mountRail, mountStudio, type StudioCtrl } from './ui';
+import { appLog } from './logger';
 
 declare global {
   interface Window {
@@ -19,6 +20,7 @@ declare global {
       engine: Engine;
       auth: AdminAuth;
       provider: HybridMemoryStorage;
+      log: typeof appLog;
       totalFrames: number;
       populated: () => number;
       setExhibition: (on: boolean) => void;
@@ -28,8 +30,27 @@ declare global {
 }
 
 async function boot() {
+  appLog.installGlobalHooks();
+  appLog.info('INIT', 'Khởi động The Memory Book (1967 – 2027)...');
+
   const auth = new AdminAuth();
   const provider = new HybridMemoryStorage(auth);
+
+  let studio: StudioCtrl | null = null;
+  let lastSyncMsg = '';
+  provider.onStatus((st) => {
+    studio?.setSyncStatus(st);
+    if (st.state === 'idle') return;
+    const sig = `${st.state}|${st.message}`;
+    if (sig !== lastSyncMsg) {
+      lastSyncMsg = sig;
+      if (st.state === 'error') appLog.err('DRIVE', st.message);
+      else if (st.state === 'saved') appLog.ok('DRIVE', st.message);
+      else if (st.state === 'local') appLog.warn('STORAGE', st.message);
+      else appLog.info('DRIVE', st.message);
+    }
+  });
+
   await provider.init();
 
   let records = await provider.all();
@@ -37,7 +58,6 @@ async function boot() {
 
   const engine = new Engine();
   const views = new Map<string, FrameView>();
-  let studio!: StudioCtrl;
   let lightbox!: ReturnType<typeof mountLightbox>;
   let adminModal!: ReturnType<typeof mountAdminModal>;
 
@@ -61,7 +81,7 @@ async function boot() {
   const hydrateAll = () => {
     for (const cfg of FRAMES) applyFrame(cfg.id);
     prologue.applyMeta(meta);
-    studio.refreshCounts();
+    studio?.refreshCounts();
   };
 
   const populatedCount = () => {
@@ -78,16 +98,19 @@ async function boot() {
 
   const onUpload = async (id: string, file: File) => {
     if (!auth.isAdmin) return;
+    appLog.info('UPLOAD', `Đang tải ${file.name} vào ${id.toUpperCase()}...`);
     const rec = await provider.put(id, file, folderForFrame(id), `${id}_${file.name}`);
     records.set(id, rec);
     applyFrame(id);
-    studio.refreshCounts();
+    studio?.refreshCounts();
+    appLog.ok('UPLOAD', `Đã lưu tư liệu cho ${id.toUpperCase()}`);
   };
 
   const onBatchUpload = async (secId: string, files: File[]) => {
     if (!auth.isAdmin) return;
     const sec = SECTION.get(secId);
     if (!sec) return;
+    appLog.info('BATCH', `Tải hàng loạt ${files.length} tệp vào ${secId.toUpperCase()}...`);
     const emptyIds = sec.frames.filter((f) => {
       const r = records.get(f.id);
       return !r?.blob && !r?.driveFileId;
@@ -100,7 +123,8 @@ async function boot() {
       records.set(id, rec);
       applyFrame(id);
     }
-    studio.refreshCounts();
+    studio?.refreshCounts();
+    appLog.ok('BATCH', `Hoàn tất tải ${Math.min(files.length, queue.length)} tệp vào ${secId.toUpperCase()}`);
   };
 
   const onPatch = async (id: string, patch: RecPatch) => {
@@ -116,15 +140,16 @@ async function boot() {
     if (rec) records.set(id, rec);
     else records.delete(id);
     applyFrame(id);
-    studio.refreshCounts();
+    studio?.refreshCounts();
+    appLog.warn('MEDIA', `Đã gỡ tư liệu khỏi khung ${id.toUpperCase()}`);
   };
 
   const mk = makeFactory(
     {
       upload: (id, file) => void onUpload(id, file),
-      edit: (id) => studio.openInspector(id),
+      edit: (id) => studio?.openInspector(id),
       open: (id) => lightbox.open(id),
-      isExhibition: () => studio.isExhibition(),
+      isExhibition: () => studio?.isExhibition() ?? false,
       isAdmin: () => auth.isAdmin,
     },
     views,
@@ -134,7 +159,7 @@ async function boot() {
   const prologue = buildPrologue(
     engine,
     meta,
-    () => studio.openCoverTab(),
+    () => studio?.openCoverTab(),
     () => adminModal.open(),
   );
   root.appendChild(prologue.el);
@@ -148,6 +173,7 @@ async function boot() {
     if (!auth.isAdmin) return;
     meta = await provider.saveMeta(patch);
     prologue.applyMeta(meta);
+    appLog.ok('META', 'Đã cập nhật thông tin bìa kỷ yếu');
   };
 
   const pullAndHydrate = async () => {
@@ -155,24 +181,31 @@ async function boot() {
     records = await provider.all();
     meta = await provider.meta();
     hydrateAll();
+    appLog.ok('DATA', `Nạp xong ${populatedCount()} / ${FRAMES.length} khung tư liệu`);
+  };
+
+  const handleSignOut = () => {
+    auth.signOut();
+    studio?.refreshAuth();
+    appLog.info('AUTH', 'Đã đăng xuất tài khoản quản trị');
   };
 
   lightbox = mountLightbox(
     engine,
     (id) => ({ rec: records.get(id) ?? null, url: getUrl(id), kind: getKind(id) }),
-    (id) => studio.openInspector(id),
+    (id) => studio?.openInspector(id),
   );
 
   adminModal = mountAdminModal(
     engine,
     auth,
     async () => {
-      studio.refreshAuth();
+      studio?.refreshAuth();
       await pullAndHydrate();
     },
     async () => {
       provider.drive.resetCaches();
-      studio.refreshAuth();
+      studio?.refreshAuth();
       await pullAndHydrate();
     },
   );
@@ -194,21 +227,26 @@ async function boot() {
       await provider.syncManifestNow();
     },
     onPullNow: pullAndHydrate,
-    onSignOut: () => {
-      auth.signOut();
-      studio.refreshAuth();
-    },
+    onSignOut: handleSignOut,
     onOpenAdminModal: () => adminModal.open(),
     onExhibitionChange: () => {},
   });
 
-  auth.onChange(() => studio.refreshAuth());
-  provider.onStatus((st) => studio.setSyncStatus(st));
+  studio.setSyncStatus(provider.lastStatus);
+  auth.onChange(() => studio?.refreshAuth());
 
   mountRail(engine);
   mountThread(engine);
+  mountQuickMenu({
+    engine,
+    auth,
+    onOpenLogin: () => adminModal.open(),
+    onOpenStudio: () => studio?.openStudio(),
+    onSignOut: handleSignOut,
+  });
 
   hydrateAll();
+  appLog.ok('READY', `Sẵn sàng · ${populatedCount()} / ${FRAMES.length} khung có tư liệu`);
 
   engine.start();
   document.fonts.ready.then(() => {
@@ -219,9 +257,10 @@ async function boot() {
     engine,
     auth,
     provider,
+    log: appLog,
     totalFrames: FRAMES.length,
     populated: populatedCount,
-    setExhibition: (on) => studio.setExhibition(on),
+    setExhibition: (on) => studio?.setExhibition(on),
     clearFrame: onClear,
   };
 }

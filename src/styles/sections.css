@@ -1009,6 +1009,12 @@
   .lb-media { grid-template-columns: 32px 1fr 32px; gap: 6px; }
   .lb-nav { width: 32px; height: 32px; font-size: 18px; }
   .lb-stage { height: min(56svh, 420px); }
+
+  /* 3-bar quick menu positioned neatly below top Mạch Nguồn timeline bar */
+  #quick-menu { top: 30px; right: 10px; }
+  .qm-toggle { width: 36px; height: 36px; border-radius: 9px; }
+  .qm-panel { width: min(332px, calc(100vw - 20px)); max-height: calc(100svh - 82px); padding: 11px; }
+  .qm-log-list { height: 164px; font-size: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

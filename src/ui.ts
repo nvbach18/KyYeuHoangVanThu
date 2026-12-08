@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { loadConfig, saveRuntimeConfig, type AdminAuth } from './auth';
 import { CHAPTERS, FRAME, FRAMES, SECTIONS } from './data';
 import { clamp, ease, pin, type Engine } from './engine';
+import { appLog, type LogEntry } from './logger';
 import type { MediaKind, Meta, Rec, RecPatch, SyncStatus } from './storage';
 
 const esc = (s: string) =>
@@ -257,6 +258,7 @@ export function mountAdminModal(
 
   let isOpen = false;
   const open = () => {
+    e.setAutoScroll(false);
     syncView();
     msgEl.textContent = '';
     msgEl.dataset.kind = '';
@@ -264,6 +266,7 @@ export function mountAdminModal(
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
     e.lenis?.stop();
+    appLog.info('AUTH', 'Mở cửa sổ đăng nhập quản trị');
   };
   const close = () => {
     if (!isOpen) return;
@@ -293,23 +296,30 @@ export function mountAdminModal(
 
   modal.querySelector('#am-google-btn')!.addEventListener('click', async () => {
     showMsg('Đang mở cửa sổ xác thực Google...', 'ok');
+    appLog.info('AUTH', 'Bắt đầu xác thực Google Admin...');
     try {
-      await auth.signInWithGoogle('select_account');
+      const s = await auth.signInWithGoogle('select_account');
+      appLog.ok('AUTH', `Đăng nhập Google thành công: ${s.email}`);
       await onSignedIn();
       close();
     } catch (err) {
-      showMsg(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+      const msg = err instanceof Error ? err.message : 'Đăng nhập Google thất bại.';
+      showMsg(msg);
+      appLog.err('AUTH', msg);
     }
   });
 
   const submitPin = async () => {
     try {
-      auth.signInLocal(pinInput.value);
+      const s = auth.signInLocal(pinInput.value);
       pinInput.value = '';
+      appLog.ok('AUTH', `Đăng nhập cục bộ thành công (${s.name})`);
       await onSignedIn();
       close();
     } catch (err) {
-      showMsg(err instanceof Error ? err.message : 'Mã PIN không đúng.');
+      const msg = err instanceof Error ? err.message : 'Mã PIN không đúng.';
+      showMsg(msg);
+      appLog.err('AUTH', msg);
     }
   };
   modal.querySelector('#am-pin-btn')!.addEventListener('click', () => void submitPin());
@@ -327,6 +337,7 @@ export function mountAdminModal(
     syncView();
     await onConfigUpdated();
     showMsg('Đã lưu cấu hình Google API & thư mục Drive.', 'ok');
+    appLog.ok('CFG', 'Đã lưu cấu hình Google API & thư mục Drive');
   });
 
   return { open, close };
@@ -353,6 +364,7 @@ export interface StudioOpts {
 }
 
 export interface StudioCtrl {
+  openStudio(): void;
   openInspector(frameId: string): void;
   openCoverTab(): void;
   setExhibition(on: boolean): void;
@@ -737,6 +749,12 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   refreshAuth();
 
   return {
+    openStudio() {
+      if (!opts.auth.isAdmin) return;
+      setExhibition(false);
+      setOpen(true);
+      setTab(activeTab);
+    },
     openInspector(frameId) {
       if (!opts.auth.isAdmin) return;
       setExhibition(false);
@@ -879,6 +897,7 @@ export function mountLightbox(
   const open = (id: string) => {
     const idx = FRAMES.findIndex((f) => f.id === id);
     if (idx < 0) return;
+    e.setAutoScroll(false);
     isClosing = false;
     gsap.killTweensOf([shellEl, backdropEl]);
     lb.style.pointerEvents = '';
@@ -886,6 +905,7 @@ export function mountLightbox(
     lb.classList.add('is-open');
     lb.setAttribute('aria-hidden', 'false');
     e.lenis?.stop();
+    appLog.info('ẢNH', `Mở xem phóng to ${FRAMES[idx].fig} (${id.toUpperCase()})`);
 
     if (e.motion) {
       const from = getOriginDelta(id);
@@ -960,4 +980,202 @@ export function mountLightbox(
   });
 
   return { open, close };
+}
+
+export interface QuickMenuOpts {
+  engine: Engine;
+  auth: AdminAuth;
+  onOpenLogin: () => void;
+  onOpenStudio: () => void;
+  onSignOut: () => void;
+}
+
+const QM_CHAPTER_BADGE = ['BÌA', 'CHƯƠNG I', 'CHƯƠNG II', 'CHƯƠNG III'];
+
+export function mountQuickMenu(opts: QuickMenuOpts) {
+  const host = document.getElementById('quick-menu')!;
+  host.innerHTML = `
+    <button type="button" class="qm-toggle" id="qm-toggle" aria-label="Mở menu chức năng" aria-expanded="false" aria-controls="qm-panel" title="Menu chức năng">
+      <span class="qm-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="qm-live-dot" aria-hidden="true"></span>
+    </button>
+    <section class="qm-panel" id="qm-panel" aria-label="Menu chức năng nhanh" aria-hidden="true" data-lenis-prevent>
+      <div class="qm-head">
+        <span class="qm-title">CHỨC NĂNG</span>
+        <span class="qm-ch-pill" id="qm-ch-pill">BÌA</span>
+      </div>
+
+      <div class="qm-row qm-scroll-row">
+        <button type="button" class="qm-btn-auto" id="qm-auto-btn" aria-pressed="false" title="Bật / tắt tự động cuộn">
+          <span class="qm-auto-ico" id="qm-auto-ico" aria-hidden="true">▶</span>
+          <span id="qm-auto-lbl">Tự cuộn</span>
+        </button>
+        <div class="qm-speeds" role="group" aria-label="Tốc độ tự động cuộn">
+          <button type="button" class="qm-spd" data-spd="0.6">0.6×</button>
+          <button type="button" class="qm-spd is-active" data-spd="1">1×</button>
+          <button type="button" class="qm-spd" data-spd="1.8">1.8×</button>
+        </div>
+      </div>
+
+      <div class="qm-row qm-auth-row" id="qm-auth-row">
+        <div class="qm-auth-info">
+          <span class="qm-auth-dot" aria-hidden="true"></span>
+          <span class="qm-auth-txt" id="qm-auth-txt">Chế độ khách</span>
+        </div>
+        <div class="qm-auth-btns">
+          <button type="button" class="qm-btn-login" id="qm-login-btn">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5 6a5 5 0 0 1 10 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span>Đăng nhập</span>
+          </button>
+          <button type="button" class="qm-btn-sm qm-admin-ctl" id="qm-studio-btn">Studio</button>
+          <button type="button" class="qm-btn-sm qm-btn-danger qm-admin-ctl" id="qm-logout-btn">Đăng xuất</button>
+        </div>
+      </div>
+
+      <div class="qm-log-win">
+        <div class="qm-log-bar">
+          <div class="qm-log-head">
+            <span class="qm-log-title">CỬA SỔ LOG</span>
+            <span class="qm-log-count" id="qm-log-count">0</span>
+          </div>
+          <div class="qm-log-actions">
+            <button type="button" class="qm-log-act" id="qm-log-copy" title="Sao chép toàn bộ log">Chép</button>
+            <button type="button" class="qm-log-act" id="qm-log-clear" title="Xóa nhật ký">Xóa</button>
+          </div>
+        </div>
+        <div class="qm-log-list" id="qm-log-list" role="log" aria-live="polite" data-lenis-prevent></div>
+      </div>
+    </section>
+  `;
+
+  const toggleBtn = host.querySelector<HTMLButtonElement>('#qm-toggle')!;
+  const panel = host.querySelector<HTMLElement>('#qm-panel')!;
+  const chPill = host.querySelector<HTMLElement>('#qm-ch-pill')!;
+  const autoBtn = host.querySelector<HTMLButtonElement>('#qm-auto-btn')!;
+  const autoIco = host.querySelector<HTMLElement>('#qm-auto-ico')!;
+  const autoLbl = host.querySelector<HTMLElement>('#qm-auto-lbl')!;
+  const speedBtns = [...host.querySelectorAll<HTMLButtonElement>('.qm-spd')];
+  const authRow = host.querySelector<HTMLElement>('#qm-auth-row')!;
+  const authTxt = host.querySelector<HTMLElement>('#qm-auth-txt')!;
+  const loginBtn = host.querySelector<HTMLButtonElement>('#qm-login-btn')!;
+  const studioBtn = host.querySelector<HTMLButtonElement>('#qm-studio-btn')!;
+  const logoutBtn = host.querySelector<HTMLButtonElement>('#qm-logout-btn')!;
+  const logCount = host.querySelector<HTMLElement>('#qm-log-count')!;
+  const logList = host.querySelector<HTMLElement>('#qm-log-list')!;
+  const logCopy = host.querySelector<HTMLButtonElement>('#qm-log-copy')!;
+  const logClear = host.querySelector<HTMLButtonElement>('#qm-log-clear')!;
+
+  let open = false;
+  const setOpen = (on: boolean) => {
+    open = on;
+    host.classList.toggle('is-open', on);
+    toggleBtn.setAttribute('aria-expanded', String(on));
+    panel.setAttribute('aria-hidden', String(!on));
+    if (on) {
+      logList.scrollTop = logList.scrollHeight;
+    }
+  };
+
+  toggleBtn.addEventListener('click', () => setOpen(!open));
+
+  document.addEventListener('pointerdown', (ev) => {
+    if (!open) return;
+    if (!host.contains(ev.target as Node)) setOpen(false);
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && open) setOpen(false);
+  });
+
+  // Auto-scroll controls
+  autoBtn.addEventListener('click', () => opts.engine.toggleAutoScroll());
+  speedBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      opts.engine.setAutoSpeed(Number(btn.dataset.spd || 1));
+    });
+  });
+
+  opts.engine.onAutoScroll((on, speed) => {
+    host.classList.toggle('is-autoscroll', on);
+    autoBtn.classList.toggle('is-active', on);
+    autoBtn.setAttribute('aria-pressed', String(on));
+    autoIco.textContent = on ? '❚❚' : '▶';
+    autoLbl.textContent = on ? 'Đang cuộn' : 'Tự cuộn';
+    speedBtns.forEach((b) => b.classList.toggle('is-active', Number(b.dataset.spd) === speed));
+  });
+
+  // Chapter badge sync
+  let lastCh = -1;
+  opts.engine.subscribe((eng) => {
+    if (eng.chapter !== lastCh) {
+      lastCh = eng.chapter;
+      chPill.textContent = QM_CHAPTER_BADGE[eng.chapter] || 'BÌA';
+    }
+  });
+
+  // Auth controls
+  const refreshAuth = () => {
+    const s = opts.auth.session;
+    authRow.classList.toggle('is-admin', Boolean(s));
+    if (s) {
+      authTxt.textContent = s.mode === 'google' ? s.email : s.name;
+      authTxt.title = s.email;
+    } else {
+      authTxt.textContent = 'Chế độ khách';
+      authTxt.title = '';
+    }
+  };
+
+  loginBtn.addEventListener('click', () => {
+    setOpen(false);
+    opts.onOpenLogin();
+  });
+  studioBtn.addEventListener('click', () => {
+    setOpen(false);
+    opts.onOpenStudio();
+  });
+  logoutBtn.addEventListener('click', () => {
+    opts.onSignOut();
+    refreshAuth();
+  });
+  opts.auth.onChange(() => refreshAuth());
+  refreshAuth();
+
+  // Live Log Window
+  const renderLogs = (entries: readonly LogEntry[]) => {
+    const nearBottom = logList.scrollHeight - logList.scrollTop - logList.clientHeight < 36;
+    logCount.textContent = String(entries.length);
+    if (!entries.length) {
+      logList.innerHTML = `<div class="qm-log-empty">Chưa có bản ghi nhật ký nào.</div>`;
+      return;
+    }
+    logList.innerHTML = entries
+      .map(
+        (it) =>
+          `<div class="qm-log-row qm-log-${it.level}"><span class="qm-log-ts">${it.ts}</span><span class="qm-log-tag">${esc(it.tag)}</span><span class="qm-log-msg">${esc(it.msg)}</span></div>`,
+      )
+      .join('');
+    if (nearBottom || open) {
+      logList.scrollTop = logList.scrollHeight;
+    }
+  };
+
+  appLog.subscribe(renderLogs);
+
+  logClear.addEventListener('click', () => appLog.clear());
+  logCopy.addEventListener('click', async () => {
+    const text = appLog.toText();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      logCopy.textContent = 'Đã chép';
+      window.setTimeout(() => {
+        logCopy.textContent = 'Chép';
+      }, 1400);
+    } catch {
+      appLog.warn('LOG', 'Trình duyệt không cho phép sao chép tự động');
+    }
+  });
+
+  return { setOpen, refreshAuth };
 }
