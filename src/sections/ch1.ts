@@ -1,5 +1,6 @@
 import { SECTIONS, type SectionCfg } from '../data';
 import { clamp, ease, pin, type Engine } from '../engine';
+import { buildBreathingInterlude, prepareSvgDraw } from '../motion';
 import { chapterShell, sectionHeader, type MakeFrame } from './shared';
 
 /** Section 1: Cut-Paper Desk Excavation */
@@ -349,11 +350,12 @@ function buildS04(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
             </pattern>
           </defs>
           <rect width="2400" height="1400" fill="url(#map-grid)" />
-          <path d="${pathD}" fill="none" stroke="#B3301F" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round" />
+          <path d="${pathD}" fill="none" stroke="rgba(179,48,31,0.22)" stroke-width="3" stroke-dasharray="10 8" stroke-linecap="round" />
+          <path class="s04-route-live" d="${pathD}" fill="none" stroke="#B3301F" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
           ${pts
             .map(
               ([x, y], i) =>
-                `<g transform="translate(${x},${y})"><circle r="16" fill="#F6E7B0" stroke="#8E2219" stroke-width="3" /><circle r="5" fill="#B3301F" /><text x="24" y="6" font-family="IBM Plex Mono, monospace" font-size="16" fill="#4A2A1A">SITE 0${i + 1}</text></g>`,
+                `<g class="s04-pin${i === 0 ? ' is-reached is-current' : ''}" transform="translate(${x},${y})"><circle class="s04-pin-halo" r="24" fill="rgba(179,48,31,0.16)" /><circle class="s04-pin-ring" r="16" fill="#F6E7B0" stroke="#8E2219" stroke-width="3" /><circle class="s04-pin-core" r="5" fill="#B3301F" /><text x="26" y="6" font-family="JetBrains Mono, monospace" font-size="15" font-weight="600" fill="#4A2A1A">SITE 0${i + 1}</text></g>`,
             )
             .join('')}
         </svg>
@@ -363,9 +365,12 @@ function buildS04(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   `;
 
   const map = stage.querySelector<HTMLElement>('.s04-map')!;
+  const routeLive = stage.querySelector<SVGPathElement>('.s04-route-live')!;
+  const pins = [...stage.querySelectorAll<SVGGElement>('.s04-pin')];
   const nodesWrap = stage.querySelector<HTMLElement>('.s04-nodes')!;
   const hudPin = stage.querySelector<HTMLElement>('.s04-hud-pin')!;
   const hudName = stage.querySelector<HTMLElement>('.s04-hud-name')!;
+  const routeDraw = prepareSvgDraw(routeLive);
 
   const frames = sec.frames.map((cfg, i) => {
     const [x, y] = pts[i];
@@ -382,37 +387,52 @@ function buildS04(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.appendChild(stage);
 
   let lastIdx = -1;
-  pin(e, stage, () => Math.round(e.vh * 3.0), (p) => {
-    const seg = p * (pts.length - 1);
-    const i0 = Math.min(pts.length - 2, Math.floor(seg));
-    const frac = ease(seg - i0);
-    const camX = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * frac;
-    const camY = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * frac;
+  pin(
+    e,
+    stage,
+    () => Math.round(e.vh * 3.0),
+    (p) => {
+      const seg = p * (pts.length - 1);
+      const i0 = Math.min(pts.length - 2, Math.floor(seg));
+      const frac = ease(seg - i0);
+      const camX = pts[i0][0] + (pts[i0 + 1][0] - pts[i0][0]) * frac;
+      const camY = pts[i0][1] + (pts[i0 + 1][1] - pts[i0][1]) * frac;
 
-    const mob = e.vw < 900;
-    const cx = stage.clientWidth * 0.5 - camX;
-    const cy = stage.clientHeight * (mob ? 0.62 : 0.52) - camY;
-    map.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0) rotateX(15deg)`;
+      routeDraw.setProgress(seg / Math.max(1, pts.length - 1));
 
-    frames.forEach((node, i) => {
-      const dist = Math.abs(i - seg);
-      const pop = ease(clamp(1 - dist / 1.15));
-      const tz = pop * (mob ? 70 : 110);
-      const sc = (mob ? 0.68 : 0.72) + pop * (mob ? 0.28 : 0.34);
-      const topCut = (1 - pop) * 92;
-      node.style.transform = `translate3d(-50%,-108%,${tz.toFixed(1)}px) rotateX(${(-15 * pop).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
-      node.style.opacity = (0.18 + pop * 0.82).toFixed(3);
-      node.style.clipPath = `polygon(0% ${topCut.toFixed(1)}%, 22% ${(topCut * 0.92).toFixed(1)}%, 48% ${topCut.toFixed(1)}%, 76% ${(topCut * 0.9).toFixed(1)}%, 100% ${topCut.toFixed(1)}%, 100% 100%, 0% 100%)`;
-    });
+      const mob = e.vw < 900;
+      const cx = stage.clientWidth * 0.5 - camX;
+      const cy = stage.clientHeight * (mob ? 0.62 : 0.52) - camY;
+      map.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0) rotateX(15deg)`;
 
-    const cur = Math.round(seg);
-    if (cur !== lastIdx) {
-      lastIdx = cur;
-      const cfg = sec.frames[cur];
-      hudPin.textContent = `ĐIỂM 0${cur + 1} / 08 · ${cfg.date}`;
-      hudName.textContent = cfg.caption;
-    }
-  });
+      frames.forEach((node, i) => {
+        const dist = Math.abs(i - seg);
+        const pop = ease(clamp(1 - dist / 1.15));
+        const tz = pop * (mob ? 70 : 110);
+        const sc = (mob ? 0.68 : 0.72) + pop * (mob ? 0.28 : 0.34);
+        const topCut = (1 - pop) * 92;
+        node.style.transform = `translate3d(-50%,-108%,${tz.toFixed(1)}px) rotateX(${(-15 * pop).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        node.style.opacity = (0.18 + pop * 0.82).toFixed(3);
+        node.style.clipPath = `polygon(0% ${topCut.toFixed(1)}%, 22% ${(topCut * 0.92).toFixed(1)}%, 48% ${topCut.toFixed(1)}%, 76% ${(topCut * 0.9).toFixed(1)}%, 100% ${topCut.toFixed(1)}%, 100% 100%, 0% 100%)`;
+      });
+
+      const cur = Math.round(seg);
+      pins.forEach((pinEl, i) => {
+        pinEl.classList.toggle('is-reached', seg >= i - 0.18);
+        pinEl.classList.toggle('is-current', i === cur);
+      });
+
+      if (cur !== lastIdx) {
+        lastIdx = cur;
+        const cfg = sec.frames[cur];
+        hudPin.textContent = `ĐIỂM 0${cur + 1} / 08 · ${cfg.date}`;
+        hudName.textContent = cfg.caption;
+      }
+    },
+    () => {
+      routeDraw.refresh();
+    },
+  );
 
   e.cull(el, [map, ...frames]);
   return el;
@@ -480,6 +500,14 @@ export function buildChapter1(e: Engine, mk: MakeFrame): HTMLElement {
   wrap.appendChild(buildS01(e, secs[0], mk));
   wrap.appendChild(buildS02(e, secs[1], mk));
   wrap.appendChild(buildS03(e, secs[2], mk));
+  wrap.appendChild(
+    buildBreathingInterlude(e, {
+      ch: 1,
+      tag: 'NHỊP NGHỈ · KÝ ỨC 1967',
+      quote: 'Từ mái tranh sơ tán năm 1967, tiếng trống trường đầu tiên đã mở ra hành trình sáu thập kỷ.',
+      credit: 'Mạch nguồn Khởi nguồn · Cấp III Việt-Ba B → THPT Hoàng Văn Thụ',
+    }),
+  );
   wrap.appendChild(buildS04(e, secs[3], mk));
   wrap.appendChild(buildS05(e, secs[4], mk));
   return wrap;

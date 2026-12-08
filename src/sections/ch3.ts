@@ -1,5 +1,6 @@
 import { SECTIONS, type SectionCfg } from '../data';
 import { clamp, ease, pin, type Engine } from '../engine';
+import { buildBreathingInterlude, prepareSvgDraw } from '../motion';
 import { chapterShell, sectionHeader, type MakeFrame } from './shared';
 
 /** Section 11: True 3D Z-Axis Optical Corridor */
@@ -288,7 +289,13 @@ function buildS14(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
 
   pin(e, stage, () => Math.round(e.vh * 2.5), (p) => {
     scrollP = p;
+    const mob = e.vw < 900;
+    const open = ease(clamp(p / 0.36));
+    const ix = (1 - open) * (mob ? 6 : 11);
+    const iy = (1 - open) * (mob ? 5 : 9);
+    const rad = 12 + (1 - open) * 20;
     const sc = 0.92 + Math.sin(p * Math.PI) * 0.08;
+    center.style.clipPath = `inset(${iy.toFixed(1)}% ${ix.toFixed(1)}% round ${rad.toFixed(1)}px)`;
     center.style.transform = `translate3d(0,0,${(Math.sin(p * Math.PI) * 40).toFixed(1)}px) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
   });
 
@@ -322,16 +329,26 @@ function buildS15(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.className = 'sec sec-s15';
   el.appendChild(sectionHeader(sec));
 
+  const epSubText = 'Sáu mươi năm Lớp học · Trường học · Nhà trường — Mạch nguồn Hoàng Văn Thụ vẫn đang viết tiếp từng ngày.';
+  const epWordsHtml = epSubText
+    .split(/\s+/)
+    .map((w) => `<span class="kin-w" aria-hidden="true">${w}</span>`)
+    .join(' ');
+
   const stage = document.createElement('div');
   stage.className = 'stage s15-stage';
   stage.innerHTML = `
     <div class="s15-sky">
       <div class="s15-horizon gpu" aria-hidden="true"></div>
       <svg class="s15-constellation gpu" viewBox="0 0 1200 220" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <polyline points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="#22D3EE" stroke-width="1.6" style="filter:drop-shadow(0 0 4px rgba(34,211,238,0.7))" />
+        <polyline points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="rgba(34,211,238,0.18)" stroke-width="1.2" stroke-dasharray="4 6" />
+        <polyline class="s15-line-live" points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="#22D3EE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px rgba(34,211,238,0.85))" />
         <line x1="60" y1="186" x2="1140" y2="186" stroke="rgba(129,140,248,0.5)" stroke-width="1" stroke-dasharray="4 6" />
         ${[80, 230, 380, 530, 680, 830, 980, 1120]
-          .map((x, i) => `<circle cx="${x}" cy="${[150, 90, 130, 70, 120, 80, 115, 60][i]}" r="4.5" fill="#67E8F9" />`)
+          .map(
+            (x, i) =>
+              `<circle class="s15-star" cx="${x}" cy="${[150, 90, 130, 70, 120, 80, 115, 60][i]}" r="5" fill="#67E8F9" />`,
+          )
           .join('')}
         <text x="68" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#7DD3FC">1967</text>
         <text x="580" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#7DD3FC">2027</text>
@@ -341,7 +358,7 @@ function buildS15(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       <footer class="s15-epilogue gpu">
         <div class="s15-ep-tag">1967 → 2027 → TƯƠNG LAI</div>
         <h4 class="s15-ep-title">Phần kết: Một hành trình còn tiếp nối</h4>
-        <p class="s15-ep-sub">Sáu mươi năm Lớp học · Trường học · Nhà trường — Mạch nguồn Hoàng Văn Thụ vẫn đang viết tiếp từng ngày.</p>
+        <p class="s15-ep-sub" aria-label="${epSubText}">${epWordsHtml}</p>
       </footer>
     </div>
   `;
@@ -349,7 +366,11 @@ function buildS15(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   const row = stage.querySelector<HTMLElement>('.s15-row')!;
   const horizon = stage.querySelector<HTMLElement>('.s15-horizon')!;
   const constel = stage.querySelector<HTMLElement>('.s15-constellation')!;
+  const lineLive = stage.querySelector<SVGPolylineElement>('.s15-line-live')!;
+  const stars = [...stage.querySelectorAll<SVGCircleElement>('.s15-star')];
   const epilogue = stage.querySelector<HTMLElement>('.s15-epilogue')!;
+  const epWords = [...stage.querySelectorAll<HTMLElement>('.s15-ep-sub .kin-w')];
+  const constelDraw = prepareSvgDraw(lineLive);
 
   const scatter = [
     { x: -160, y: -150, z: -260, rx: 18, ry: -24, rz: -12 },
@@ -370,32 +391,52 @@ function buildS15(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
 
   el.appendChild(stage);
 
-  pin(e, stage, () => Math.round(e.vh * 2.5), (p) => {
-    const converge = ease(clamp(p / 0.58));
-    const rem = 1 - converge;
-    const scM = e.vw < 900 ? 0.42 : 1;
+  pin(
+    e,
+    stage,
+    () => Math.round(e.vh * 2.5),
+    (p) => {
+      const converge = ease(clamp(p / 0.58));
+      const rem = 1 - converge;
+      const scM = e.vw < 900 ? 0.42 : 1;
 
-    cards.forEach((c, i) => {
-      const s = scatter[i];
-      const tx = s.x * scM * rem;
-      const ty = s.y * scM * rem;
-      const tz = s.z * scM * rem;
-      const sc = 0.8 + converge * 0.2;
-      c.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,${tz.toFixed(1)}px) rotateX(${(s.rx * rem).toFixed(1)}deg) rotateY(${(s.ry * rem).toFixed(1)}deg) rotateZ(${(s.rz * rem).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
-      c.style.opacity = (0.42 + converge * 0.58).toFixed(3);
-    });
+      cards.forEach((c, i) => {
+        const s = scatter[i];
+        const tx = s.x * scM * rem;
+        const ty = s.y * scM * rem;
+        const tz = s.z * scM * rem;
+        const sc = 0.8 + converge * 0.2;
+        c.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,${tz.toFixed(1)}px) rotateX(${(s.rx * rem).toFixed(1)}deg) rotateY(${(s.ry * rem).toFixed(1)}deg) rotateZ(${(s.rz * rem).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        c.style.opacity = (0.42 + converge * 0.58).toFixed(3);
+      });
 
-    horizon.style.transform = `scale3d(${(0.2 + converge * 0.8).toFixed(3)},1,1)`;
-    horizon.style.opacity = (0.15 + converge * 0.85).toFixed(3);
+      horizon.style.transform = `scale3d(${(0.2 + converge * 0.8).toFixed(3)},1,1)`;
+      horizon.style.opacity = (0.15 + converge * 0.85).toFixed(3);
 
-    const starT = ease(clamp((p - 0.45) / 0.35));
-    constel.style.opacity = starT.toFixed(3);
-    constel.style.transform = `translate3d(0,${((1 - starT) * 24).toFixed(1)}px,0) scale3d(${(0.88 + starT * 0.12).toFixed(3)},1,1)`;
+      const starT = ease(clamp((p - 0.4) / 0.42));
+      constel.style.opacity = (0.15 + starT * 0.85).toFixed(3);
+      constel.style.transform = `translate3d(0,${((1 - starT) * 20).toFixed(1)}px,0)`;
+      constelDraw.setProgress(starT);
+      stars.forEach((stEl, i) => {
+        const lit = ease(clamp((starT - (i / stars.length) * 0.82) / 0.18));
+        stEl.style.opacity = (0.18 + lit * 0.82).toFixed(3);
+      });
 
-    const epT = ease(clamp((p - 0.62) / 0.32));
-    epilogue.style.opacity = epT.toFixed(3);
-    epilogue.style.transform = `translate3d(0,${((1 - epT) * 28).toFixed(1)}px,0)`;
-  });
+      const epT = ease(clamp((p - 0.58) / 0.36));
+      epilogue.style.opacity = epT.toFixed(3);
+      epilogue.style.transform = `translate3d(0,${((1 - epT) * 24).toFixed(1)}px,0)`;
+      const wn = epWords.length;
+      for (let i = 0; i < wn; i++) {
+        const wStart = (i / Math.max(1, wn)) * 0.7;
+        const wLit = ease(clamp((epT - wStart) / 0.3));
+        epWords[i].style.opacity = (0.24 + wLit * 0.76).toFixed(3);
+        epWords[i].style.transform = `translate3d(0,${((1 - wLit) * 5).toFixed(1)}px,0)`;
+      }
+    },
+    () => {
+      constelDraw.refresh();
+    },
+  );
 
   e.cull(el, [horizon, constel, epilogue, ...cards]);
   return el;
@@ -406,6 +447,14 @@ export function buildChapter3(e: Engine, mk: MakeFrame): HTMLElement {
   const secs = SECTIONS.filter((s) => s.ch === 3);
   wrap.appendChild(buildS11(e, secs[0], mk));
   wrap.appendChild(buildS12(e, secs[1], mk));
+  wrap.appendChild(
+    buildBreathingInterlude(e, {
+      ch: 3,
+      tag: 'NHỊP NGHỈ · CHÂN TRỜI 2027',
+      quote: 'Giữ trọn gốc rễ truyền thống để tự tin bước vào chân trời khoa học, sáng tạo và hội nhập 2027.',
+      credit: 'Không gian tương lai · THPT Hoàng Văn Thụ',
+    }),
+  );
   wrap.appendChild(buildS13(e, secs[2], mk));
   wrap.appendChild(buildS14(e, secs[3], mk));
   wrap.appendChild(buildS15(e, secs[4], mk));

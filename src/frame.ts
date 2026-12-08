@@ -1,4 +1,5 @@
 import type { FrameCfg } from './data';
+import { scheduleScrollRefresh } from './motion/scroll';
 import type { MediaKind, Rec } from './storage';
 
 export interface FrameHandlers {
@@ -178,6 +179,11 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
     root.classList.remove('is-drag');
     const f = ev.dataTransfer?.files?.[0];
     if (f && isAcceptedFile(f)) handlers.upload(cfg.id, f);
+  });
+
+  // Keep ScrollTrigger pin coordinates synced once remote Drive images finish loading
+  img.addEventListener('load', () => {
+    if (root.dataset.has === 'true') scheduleScrollRefresh();
   });
 
   // Auto-play muted preview video on hover only when populated

@@ -1,15 +1,17 @@
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
 import { appLog } from './logger';
+import {
+  clamp,
+  createMediaScope,
+  createSmoothScroll,
+  DESK,
+  ease,
+  gsap,
+  Lenis,
+  scheduleScrollRefresh,
+  ScrollTrigger,
+} from './motion/scroll';
 
-gsap.registerPlugin(ScrollTrigger);
-gsap.config({ force3D: true, nullTargetWarn: false });
-ScrollTrigger.config({ ignoreMobileResize: true });
-
-export const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
-export const ease = (t: number) => t * t * (3 - 2 * t);
-export const DESK = '(min-width: 900px)';
+export { clamp, ease, DESK };
 
 const CHAPTER_LABELS = ['Bìa kỷ yếu', 'Chương I · Khởi nguồn', 'Chương II · Tiếp nối', 'Chương III · Vươn xa'];
 
@@ -140,22 +142,19 @@ export class Engine {
   start() {
     this.layers = ['.bd-grain', '.bd-grid', '.bd-light'].map((s) => document.querySelector<HTMLElement>(s)!);
     if (this.motion) {
-      this.lenis = new Lenis({ lerp: this.phys.lerp, wheelMultiplier: this.phys.wheel, smoothWheel: true, autoRaf: false });
-      this.lenis.on('scroll', ScrollTrigger.update);
+      this.lenis = createSmoothScroll({ lerp: this.phys.lerp, wheelMultiplier: this.phys.wheel });
     }
     ScrollTrigger.addEventListener('refresh', () => this.measure());
     const rootEl = document.getElementById('root')!;
     let lastW = innerWidth;
     let lastH = rootEl.offsetHeight;
-    let roTimer = 0;
     const ro = new ResizeObserver(() => {
       const w = innerWidth;
       const h = rootEl.offsetHeight;
       if (w === lastW && Math.abs(h - lastH) < 80) return;
       lastW = w;
       lastH = h;
-      clearTimeout(roTimer);
-      roTimer = window.setTimeout(() => ScrollTrigger.refresh(), 120);
+      scheduleScrollRefresh(undefined, 120);
     });
     ro.observe(rootEl);
 
@@ -264,37 +263,65 @@ export class Engine {
   }
 }
 
-/** Pinned, scroll-scrubbed stage (desktop + mobile). `len` in px; `fn` receives 0..1. */
-export function pin(e: Engine, stage: HTMLElement, len: () => number, fn: (p: number) => void, refresh?: () => void) {
-  if (!e.motion) return;
-  ScrollTrigger.create({
-    trigger: stage,
-    start: 'top top',
-    end: () => `+=${Math.round(len() * (e.vw < 900 ? 0.72 : 1))}`,
-    pin: true,
-    anticipatePin: 1,
-    scrub: true,
-    invalidateOnRefresh: true,
-    onRefreshInit: refresh,
-    onRefresh: (s) => fn(s.progress),
-    onUpdate: (s) => fn(s.progress),
+/** Pinned, scroll-scrubbed stage (desktop + mobile) managed by gsap.matchMedia(). `len` in px; `fn` receives 0..1. */
+export function pin(
+  e: Engine,
+  stage: HTMLElement,
+  len: () => number,
+  fn: (p: number) => void,
+  refresh?: () => void,
+  scrub: boolean | number = true,
+) {
+  createMediaScope(({ isReduced }) => {
+    if (isReduced) {
+      refresh?.();
+      fn(1);
+      return;
+    }
+    const st = ScrollTrigger.create({
+      trigger: stage,
+      start: 'top top',
+      end: () => `+=${Math.round(len() * (e.vw < 900 ? 0.72 : 1))}`,
+      pin: true,
+      anticipatePin: 1,
+      scrub,
+      invalidateOnRefresh: true,
+      onRefreshInit: refresh,
+      onRefresh: (s) => fn(s.progress),
+      onUpdate: (s) => fn(s.progress),
+    });
+    refresh?.();
+    fn(0);
+    return () => st.kill();
   });
-  refresh?.();
-  fn(0);
 }
 
-/** Non-pinned scrubbed range (desktop + mobile). */
-export function range(e: Engine, trigger: HTMLElement, fn: (p: number) => void, start = 'top bottom', end = 'bottom top') {
-  if (!e.motion) return;
-  ScrollTrigger.create({
-    trigger,
-    start,
-    end,
-    invalidateOnRefresh: true,
-    onRefresh: (s) => fn(s.progress),
-    onUpdate: (s) => fn(s.progress),
+/** Non-pinned scrubbed range (desktop + mobile) managed by gsap.matchMedia(). */
+export function range(
+  _e: Engine,
+  trigger: HTMLElement,
+  fn: (p: number) => void,
+  start = 'top bottom',
+  end = 'bottom top',
+  scrub: boolean | number = true,
+) {
+  createMediaScope(({ isReduced }) => {
+    if (isReduced) {
+      fn(1);
+      return;
+    }
+    const st = ScrollTrigger.create({
+      trigger,
+      start,
+      end,
+      scrub,
+      invalidateOnRefresh: true,
+      onRefresh: (s) => fn(s.progress),
+      onUpdate: (s) => fn(s.progress),
+    });
+    fn(0);
+    return () => st.kill();
   });
-  fn(0);
 }
 
 export { gsap, ScrollTrigger };

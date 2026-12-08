@@ -3,8 +3,9 @@ import './styles/sections.css';
 
 import { AdminAuth } from './auth';
 import { FRAME, FRAMES, SECTION } from './data';
-import { Engine, ScrollTrigger } from './engine';
+import { Engine } from './engine';
 import type { FrameView } from './frame';
+import { scheduleScrollRefresh } from './motion';
 import { buildChapter1 } from './sections/ch1';
 import { buildChapter2 } from './sections/ch2';
 import { buildChapter3 } from './sections/ch3';
@@ -181,6 +182,7 @@ async function boot() {
     records = await provider.all();
     meta = await provider.meta();
     hydrateAll();
+    scheduleScrollRefresh('Đã đồng bộ lại tọa độ cuộn sau khi nạp Google Drive');
     appLog.ok('DATA', `Nạp xong ${populatedCount()} / ${FRAMES.length} khung tư liệu`);
   };
 
@@ -249,8 +251,9 @@ async function boot() {
   appLog.ok('READY', `Sẵn sàng · ${populatedCount()} / ${FRAMES.length} khung có tư liệu`);
 
   engine.start();
+  scheduleScrollRefresh('Đã đồng bộ tọa độ ScrollTrigger sau khi nạp tư liệu', 220);
   document.fonts.ready.then(() => {
-    ScrollTrigger.refresh();
+    scheduleScrollRefresh(undefined, 80);
   });
 
   window.__MEMORY_BOOK__ = {

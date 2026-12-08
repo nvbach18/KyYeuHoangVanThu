@@ -1,8 +1,20 @@
 import { SECTIONS, type SectionCfg } from '../data';
 import { clamp, ease, pin, range, ScrollTrigger, type Engine } from '../engine';
+import { buildBreathingInterlude, createMediaScope, mountSvgPathDraw } from '../motion';
 import { chapterShell, sectionHeader, type MakeFrame } from './shared';
 
-/** Section 6: Architectural Elevation Ruler Split */
+const S06_STORIES = [
+  'Những phòng học tranh tre nứa lá đầu tiên giữa khu sơ tán — nơi thầy cô và học trò khóa I đặt viên gạch mở đầu cho Cấp III Việt-Ba B.',
+  'Những dãy nhà cấp bốn tường vôi vàng, ngói đỏ nối dài — bước chuyển mình bền bỉ từ thời sơ tán sang mái trường ổn định.',
+  'Khu phòng học kiên cố đầu tiên hoàn thành, mở rộng quy mô trường lớp và bồi đắp truyền thống hiếu học giữa Thủ đô.',
+  'Khối nhà hai tầng khang trang in bóng hàng phượng sân trường, gắn bó với bao thế hệ học trò cuối thế kỷ XX.',
+  'Hệ thống phòng thí nghiệm thực hành và thư viện chuẩn mới đi vào hoạt động, khơi dậy tinh thần nghiên cứu khoa học.',
+  'Nhà đa năng và không gian tập thể hiện đại ra đời, tạo sân chơi toàn diện về văn hóa, thể thao và nghệ thuật.',
+  'Lớp học thông minh cùng hạ tầng chuyển đổi số được triển khai đồng bộ, kết nối tri thức nhà trường với kỷ nguyên số.',
+  'Hướng tới dấu mốc 60 năm thành lập — mái trường THPT Hoàng Văn Thụ hội tụ bề dày truyền thống và khát vọng tương lai.',
+];
+
+/** Section 6: Split-Screen Pinned Storytelling (Desktop) & Clean Stacked Timeline (Mobile / Reduced Motion) */
 function buildS06(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   const el = document.createElement('section');
   el.id = sec.id;
@@ -10,56 +22,243 @@ function buildS06(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.appendChild(sectionHeader(sec, true));
 
   const wrap = document.createElement('div');
-  wrap.className = 's06-wrap';
+  wrap.className = 's06-split';
   wrap.innerHTML = `
-    <div class="s06-spine" aria-hidden="true">
-      <span class="s06-cap-top">1967</span>
-      <span class="s06-cap-bot">2027</span>
-    </div>
-    <div class="s06-rows"></div>
-  `;
-  const rowsWrap = wrap.querySelector<HTMLElement>('.s06-rows')!;
-  const gpuNodes: HTMLElement[] = [];
-
-  sec.frames.forEach((cfg, i) => {
-    const row = document.createElement('div');
-    row.className = `s06-row ${i % 2 === 0 ? 'is-left' : 'is-right'}`;
-    row.innerHTML = `
-      <div class="s06-tick gpu">
-        <span class="s06-year">${cfg.date}</span>
-        <span class="s06-dot"></span>
-        <span class="s06-era">${cfg.place}</span>
+    <div class="s06-sticky-col">
+      <div class="s06-sticky-card">
+        <div class="s06-sticky-head">
+          <div class="s06-st-meta">
+            <span class="s06-st-no">01 / 08</span>
+            <span class="s06-st-year">${sec.frames[0].date}</span>
+            <span class="s06-st-era">${sec.frames[0].place}</span>
+          </div>
+          <h4 class="s06-st-title">${sec.frames[0].caption}</h4>
+        </div>
+        <div class="s06-sticky-stage"></div>
+        <div class="s06-sticky-dots" role="tablist" aria-label="Chọn mốc thập niên"></div>
       </div>
-      <div class="s06-plate gpu"></div>
-    `;
-    const plate = row.querySelector<HTMLElement>('.s06-plate')!;
-    const tick = row.querySelector<HTMLElement>('.s06-tick')!;
-    const v = mk(cfg, { cls: 's06-frame' });
-    plate.appendChild(v.root);
-    rowsWrap.appendChild(row);
-    gpuNodes.push(plate, tick);
+    </div>
+    <div class="s06-story-col">
+      <div class="s06-rail-wrap" aria-hidden="true">
+        <span class="s06-cap-top">1967</span>
+        <svg class="s06-svg-rail" viewBox="0 0 24 1000" preserveAspectRatio="none">
+          <line x1="12" y1="8" x2="12" y2="992" stroke="rgba(7, 90, 150, 0.2)" stroke-width="2" stroke-dasharray="6 6" />
+          <line class="s06-rail-live" x1="12" y1="8" x2="12" y2="992" stroke="#E0262D" stroke-width="3" stroke-linecap="round" />
+        </svg>
+        <span class="s06-cap-bot">2027</span>
+      </div>
+      <div class="s06-beats"></div>
+    </div>
+  `;
 
-    range(
-      e,
-      row,
-      (p) => {
-        const open = ease(clamp(p / 0.52));
-        const xCut = (1 - open) * 48;
-        const yCut = (1 - open) * 18;
-        const sc = 0.88 + open * 0.12;
-        plate.style.clipPath = `inset(${yCut.toFixed(1)}% ${xCut.toFixed(1)}% ${yCut.toFixed(1)}% ${xCut.toFixed(1)}%)`;
-        plate.style.transform = `translate3d(0,0,0) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
-        plate.style.opacity = (0.2 + open * 0.8).toFixed(3);
-        const ts = 0.92 + open * 0.14;
-        tick.style.transform = `translate3d(0,0,0) scale3d(${ts.toFixed(3)},${ts.toFixed(3)},1)`;
-        tick.style.opacity = (0.4 + open * 0.6).toFixed(3);
-      },
-      'top 88%',
-      'bottom 20%',
-    );
+  const stickyCard = wrap.querySelector<HTMLElement>('.s06-sticky-card')!;
+  const stickyStage = wrap.querySelector<HTMLElement>('.s06-sticky-stage')!;
+  const stickyDots = wrap.querySelector<HTMLElement>('.s06-sticky-dots')!;
+  const stNo = wrap.querySelector<HTMLElement>('.s06-st-no')!;
+  const stYear = wrap.querySelector<HTMLElement>('.s06-st-year')!;
+  const stEra = wrap.querySelector<HTMLElement>('.s06-st-era')!;
+  const stTitle = wrap.querySelector<HTMLElement>('.s06-st-title')!;
+  const storyCol = wrap.querySelector<HTMLElement>('.s06-story-col')!;
+  const railLive = wrap.querySelector<SVGLineElement>('.s06-rail-live')!;
+  const beatsWrap = wrap.querySelector<HTMLElement>('.s06-beats')!;
+
+  const gpuNodes: HTMLElement[] = [];
+  const slots: HTMLElement[] = [];
+  const dots: HTMLButtonElement[] = [];
+  const beats: HTMLElement[] = [];
+  const beatMedias: HTMLElement[] = [];
+  const beatNodes: HTMLElement[] = [];
+  const views = sec.frames.map((cfg, i) => {
+    const v = mk(cfg, { cls: 's06-frame' });
+
+    const slot = document.createElement('div');
+    slot.className = `s06-slot gpu${i === 0 ? ' is-active' : ''}`;
+    stickyStage.appendChild(slot);
+    slots.push(slot);
+
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = `s06-dot-btn${i === 0 ? ' is-active' : ''}`;
+    dot.textContent = cfg.date;
+    dot.setAttribute('aria-label', `Tới mốc ${cfg.date} — ${cfg.caption}`);
+    stickyDots.appendChild(dot);
+    dots.push(dot);
+
+    const beat = document.createElement('article');
+    beat.className = `s06-beat${i === 0 ? ' is-active' : ''}`;
+    beat.dataset.index = String(i);
+    beat.innerHTML = `
+      <span class="s06-beat-node" aria-hidden="true"></span>
+      <div class="s06-beat-card gpu">
+        <div class="s06-beat-meta">
+          <span class="s06-beat-idx">0${i + 1} / 08</span>
+          <span class="s06-beat-year">${cfg.date}</span>
+          <span class="s06-beat-era">${cfg.place}</span>
+        </div>
+        <h4 class="s06-beat-title">${cfg.caption}</h4>
+        <p class="s06-beat-desc">${S06_STORIES[i] || ''}</p>
+        <div class="s06-beat-media gpu"></div>
+      </div>
+    `;
+    const mediaSlot = beat.querySelector<HTMLElement>('.s06-beat-media')!;
+    const nodeEl = beat.querySelector<HTMLElement>('.s06-beat-node')!;
+    const cardEl = beat.querySelector<HTMLElement>('.s06-beat-card')!;
+    mediaSlot.appendChild(v.root);
+    beatsWrap.appendChild(beat);
+
+    beats.push(beat);
+    beatMedias.push(mediaSlot);
+    beatNodes.push(nodeEl);
+    gpuNodes.push(slot, cardEl, mediaSlot);
+
+    return v;
   });
 
   el.appendChild(wrap);
+
+  let activeIdx = 0;
+  const activate = (idx: number) => {
+    activeIdx = idx;
+    const cfg = sec.frames[idx];
+    stNo.textContent = `0${idx + 1} / 08`;
+    stYear.textContent = cfg.date;
+    stEra.textContent = cfg.place;
+    stTitle.textContent = cfg.caption;
+    slots.forEach((sl, i) => sl.classList.toggle('is-active', i === idx));
+    dots.forEach((d, i) => d.classList.toggle('is-active', i === idx));
+    beats.forEach((b, i) => b.classList.toggle('is-active', i === idx));
+  };
+
+  dots.forEach((dot, i) => {
+    dot.addEventListener('click', () => {
+      activate(i);
+      e.scrollTo(beats[i], 0.85);
+    });
+  });
+
+  // Vertical SVG timeline spine draws continuously with scroll (desktop + mobile)
+  mountSvgPathDraw({
+    trigger: storyCol,
+    path: railLive,
+    start: 'top 72%',
+    end: 'bottom 68%',
+    scrub: 0.7,
+    onProgress: (p) => {
+      const n = beatNodes.length;
+      beatNodes.forEach((node, i) => {
+        node.classList.toggle('is-lit', p >= i / Math.max(1, n - 1) - 0.04);
+      });
+    },
+  });
+
+  // Responsive Split-Screen Pinned Storytelling via gsap.matchMedia()
+  createMediaScope(({ isDesktop, isReduced }) => {
+    if (isDesktop) {
+      // Mount single-instance frames into the pinned left stage on desktop
+      views.forEach((v, i) => slots[i].appendChild(v.root));
+      activate(activeIdx);
+
+      const triggers: ScrollTrigger[] = [];
+      const pinSt = ScrollTrigger.create({
+        trigger: wrap,
+        start: 'top 88px',
+        end: () => `+=${Math.max(1, storyCol.offsetHeight - stickyCard.offsetHeight)}`,
+        pin: stickyCard,
+        pinSpacing: false,
+        anticipatePin: 1,
+        invalidateOnRefresh: true,
+      });
+      triggers.push(pinSt);
+
+      beats.forEach((beat, i) => {
+        const card = beat.querySelector<HTMLElement>('.s06-beat-card')!;
+        const st = ScrollTrigger.create({
+          trigger: beat,
+          start: 'top 58%',
+          end: 'bottom 42%',
+          invalidateOnRefresh: true,
+          onEnter: () => activate(i),
+          onEnterBack: () => activate(i),
+        });
+        const revSt = ScrollTrigger.create({
+          trigger: beat,
+          start: 'top 90%',
+          end: 'top 52%',
+          scrub: 0.5,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            const k = ease(clamp(self.progress));
+            card.style.opacity = (0.38 + k * 0.62).toFixed(3);
+            card.style.transform = `translate3d(0,${((1 - k) * 22).toFixed(1)}px,0)`;
+          },
+          onRefresh: (self) => {
+            const k = ease(clamp(self.progress));
+            card.style.opacity = (0.38 + k * 0.62).toFixed(3);
+            card.style.transform = `translate3d(0,${((1 - k) * 22).toFixed(1)}px,0)`;
+          },
+        });
+        triggers.push(st, revSt);
+      });
+
+      return () => {
+        triggers.forEach((t) => t.kill());
+        views.forEach((v, i) => beatMedias[i].appendChild(v.root));
+        beats.forEach((beat) => {
+          const card = beat.querySelector<HTMLElement>('.s06-beat-card')!;
+          card.style.opacity = '';
+          card.style.transform = '';
+        });
+      };
+    }
+
+    // Mobile (< 900px) or Reduced Motion: clean vertical stacked cards with inline frames
+    views.forEach((v, i) => beatMedias[i].appendChild(v.root));
+    if (isReduced) {
+      beats.forEach((b) => b.classList.add('is-active'));
+      beatMedias.forEach((m) => {
+        m.style.clipPath = 'none';
+        m.style.opacity = '1';
+        m.style.transform = 'none';
+      });
+      return;
+    }
+
+    const mobTriggers = beatMedias.map((media, i) =>
+      ScrollTrigger.create({
+        trigger: beats[i],
+        start: 'top 90%',
+        end: 'top 44%',
+        scrub: 0.6,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+          const open = ease(clamp(self.progress));
+          const cut = (1 - open) * 14;
+          const sc = 0.94 + open * 0.06;
+          media.style.clipPath = `inset(${(cut * 0.5).toFixed(1)}% ${cut.toFixed(1)}% round ${((1 - open) * 14).toFixed(1)}px)`;
+          media.style.transform = `translate3d(0,0,0) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+          media.style.opacity = (0.28 + open * 0.72).toFixed(3);
+        },
+        onRefresh: (self) => {
+          const open = ease(clamp(self.progress));
+          const cut = (1 - open) * 14;
+          const sc = 0.94 + open * 0.06;
+          media.style.clipPath = `inset(${(cut * 0.5).toFixed(1)}% ${cut.toFixed(1)}% round ${((1 - open) * 14).toFixed(1)}px)`;
+          media.style.transform = `translate3d(0,0,0) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+          media.style.opacity = (0.28 + open * 0.72).toFixed(3);
+        },
+      }),
+    );
+
+    return () => {
+      mobTriggers.forEach((t) => t.kill());
+      beatMedias.forEach((m) => {
+        m.style.clipPath = '';
+        m.style.transform = '';
+        m.style.opacity = '';
+      });
+    };
+  });
+
   e.cull(el, gpuNodes);
   return el;
 }
@@ -415,6 +614,14 @@ export function buildChapter2(e: Engine, mk: MakeFrame): HTMLElement {
   wrap.appendChild(buildS06(e, secs[0], mk));
   wrap.appendChild(buildS07(e, secs[1], mk));
   wrap.appendChild(buildS08(e, secs[2], mk));
+  wrap.appendChild(
+    buildBreathingInterlude(e, {
+      ch: 2,
+      tag: 'NHỊP NGHỈ · 60 NĂM TIẾP NỐI',
+      quote: 'Sáu mươi mùa phượng đi qua — từng thế hệ thầy và trò bền bỉ nối dài mạch nguồn tri thức.',
+      credit: 'Biên niên sử Hoàng Văn Thụ · 1967 – 2027',
+    }),
+  );
   wrap.appendChild(buildS09(e, secs[3], mk));
   wrap.appendChild(buildS10(e, secs[4], mk));
   return wrap;
