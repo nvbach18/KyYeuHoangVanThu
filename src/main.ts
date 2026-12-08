@@ -5,7 +5,7 @@ import { AdminAuth } from './auth';
 import { FRAME, FRAMES, SECTION } from './data';
 import { Engine } from './engine';
 import type { FrameView } from './frame';
-import { scheduleScrollRefresh } from './motion';
+import { mountBackdropFlow, scheduleScrollRefresh } from './motion';
 import { buildChapter1 } from './sections/ch1';
 import { buildChapter2 } from './sections/ch2';
 import { buildChapter3 } from './sections/ch3';
@@ -239,6 +239,7 @@ async function boot() {
 
   mountRail(engine);
   mountThread(engine);
+  mountBackdropFlow(engine);
   mountQuickMenu({
     engine,
     auth,

@@ -236,13 +236,13 @@ export class Engine {
       this.snap(l, ch);
     }
 
-    // Compositor-only theme crossfade (opacity on isolated backdrop layers — zero style recalcs)
+    // Compositor-only texture overlay crossfade over the continuous gradient canvas
     const { w2, w3 } = this.blendAt(mid);
     const key = `${w2.toFixed(3)}|${w3.toFixed(3)}`;
     if (key !== this.lastBlend) {
       this.lastBlend = key;
-      this.layers[0].style.opacity = (0.38 * (1 - w2)).toFixed(3);
-      this.layers[1].style.opacity = w2.toFixed(3);
+      this.layers[0].style.opacity = (0.32 * (1 - w2)).toFixed(3);
+      this.layers[1].style.opacity = (w2 * (1 - w3)).toFixed(3);
       this.layers[2].style.opacity = w3.toFixed(3);
     }
 

@@ -278,9 +278,9 @@
   height: 100%;
   perspective: 1400px;
   overflow: hidden;
-  background: rgba(246, 228, 168, 0.55);
-  border-top: 1px solid rgba(142, 34, 25, 0.26);
-  border-bottom: 1px solid rgba(142, 34, 25, 0.26);
+  background: radial-gradient(ellipse at center, rgba(251, 241, 208, 0.36) 0%, rgba(246, 228, 168, 0.12) 66%, transparent 100%);
+  border-top: 1px solid rgba(142, 34, 25, 0.16);
+  border-bottom: 1px solid rgba(142, 34, 25, 0.16);
 }
 .s04-hud {
   position: absolute;
@@ -730,7 +730,7 @@
 }
 
 /* ---------- S10: Live Typographic Stencil Portal ---------- */
-.s10-stage { background: var(--c2-bg); }
+.s10-stage { background: transparent; }
 .s10-portal {
   position: absolute;
   inset: 0;
@@ -752,8 +752,10 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: var(--c2-navy);
+  background: linear-gradient(180deg, #064C82 0%, var(--c2-navy) 50%, #0A3E78 100%);
   mix-blend-mode: multiply;
+  mask-image: linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
   pointer-events: none;
   z-index: 5;
 }
