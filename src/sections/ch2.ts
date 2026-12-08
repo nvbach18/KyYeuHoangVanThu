@@ -72,9 +72,9 @@ function buildS07(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.appendChild(sectionHeader(sec, true));
 
   const pillars = [
-    { label: 'TRỤ CỘT I · CHI BỘ ĐẢNG', slice: sec.frames.slice(0, 3), dir: 1, tilt: -2.2 },
-    { label: 'TRỤ CỘT II · CÔNG ĐOÀN NHÀ TRƯỜNG', slice: sec.frames.slice(3, 6), dir: -1, tilt: 2.0 },
-    { label: 'TRỤ CỘT III · ĐOÀN TNCS HỒ CHÍ MINH', slice: sec.frames.slice(6, 8), dir: 1, tilt: -1.8 },
+    { label: 'TRỤ CỘT I · CHI BỘ ĐẢNG', slice: sec.frames.slice(0, 3), dir: 1, tilt: -1.4 },
+    { label: 'TRỤ CỘT II · CÔNG ĐOÀN NHÀ TRƯỜNG', slice: sec.frames.slice(3, 6), dir: -1, tilt: 1.3 },
+    { label: 'TRỤ CỘT III · ĐOÀN TNCS HỒ CHÍ MINH', slice: sec.frames.slice(6, 8), dir: 1, tilt: -1.2 },
   ];
 
   const field = document.createElement('div');
@@ -101,28 +101,32 @@ function buildS07(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   let lastP = 0.5;
   range(e, field, (p) => {
     lastP = p;
-    const amp = e.vw < 900 ? 36 : 140;
+    const mob = e.vw < 900;
+    const amp = mob ? 14 : 110;
     const shift = (p - 0.5) * amp;
     tracks.forEach((t) => {
-      t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${t.tilt}deg)`;
+      const tilt = mob ? 0 : t.tilt;
+      t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${tilt}deg)`;
     });
   });
 
   let curSkew = 0;
   e.subscribe((eng) => {
     if (!eng.isOn(el) || !eng.motion) return;
-    const amp = eng.vw < 900 ? 36 : 140;
-    const velGain = eng.vw < 900 ? 0.14 : 0.22;
-    const maxSkew = eng.vw < 900 ? 5.2 : 7.5;
+    const mob = eng.vw < 900;
+    const amp = mob ? 14 : 110;
+    const velGain = mob ? 0.08 : 0.18;
+    const maxSkew = mob ? 2.6 : 5.5;
     const targetSkew = clamp(eng.vel * velGain, -maxSkew, maxSkew);
     if (Math.abs(targetSkew - curSkew) > 0.02 || Math.abs(curSkew) > 0.02) {
       curSkew += (targetSkew - curSkew) * 0.16;
       if (Math.abs(curSkew) < 0.03 && Math.abs(targetSkew) < 0.03) curSkew = 0;
-      const tr = `translate3d(0,0,0) skewY(${curSkew.toFixed(2)}deg) rotate3d(0,1,0,${(curSkew * 1.1).toFixed(2)}deg)`;
+      const tr = `translate3d(0,0,0) skewY(${curSkew.toFixed(2)}deg) rotate3d(0,1,0,${(curSkew * 0.85).toFixed(2)}deg)`;
       for (const c of cards) c.style.transform = tr;
       const shift = (lastP - 0.5) * amp;
       tracks.forEach((t) => {
-        t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${(t.tilt + curSkew * 0.18).toFixed(2)}deg)`;
+        const tilt = mob ? 0 : t.tilt + curSkew * 0.14;
+        t.track.style.transform = `translate3d(${(shift * t.dir).toFixed(1)}px,0,0) rotate3d(0,0,1,${tilt.toFixed(2)}deg)`;
       });
     }
   });
@@ -196,14 +200,15 @@ function buildS08(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
         }
       }
 
-      const txStep = e.vw < 900 ? 58 : 110;
+      const mob = e.vw < 900;
+      const txStep = mob ? 42 : 110;
       plates.forEach((pl, i) => {
         const rel = i - idxF;
         const focus = ease(clamp(1 - Math.abs(rel) / 0.95));
-        const rotY = clamp(rel * -78, -88, 88);
+        const rotY = clamp(rel * (mob ? -58 : -78), -86, 86);
         const tx = rel * txStep;
-        const tz = focus * 80 - Math.abs(rel) * 140;
-        const sc = 0.78 + focus * 0.22;
+        const tz = focus * (mob ? 40 : 80) - Math.abs(rel) * (mob ? 90 : 140);
+        const sc = (mob ? 0.84 : 0.78) + focus * (mob ? 0.16 : 0.22);
         pl.style.zIndex = String(Math.round(40 - Math.abs(rel) * 5));
         pl.style.transform = `translate3d(${tx.toFixed(1)}px,0,${tz.toFixed(1)}px) rotate3d(0,1,0,${rotY.toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
         pl.style.opacity = (0.14 + focus * 0.86).toFixed(3);
@@ -250,7 +255,7 @@ function buildS09(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     col.innerHTML = `<div class="s09-col-year">${cfg.date} · ${cfg.place}</div>`;
     const v = mk(cfg, { cls: 's09-frame' });
     col.appendChild(v.root);
-    col.style.setProperty('--row-off', `${(i % 2 === 0 ? -1 : 1) * 26}px`);
+    col.style.setProperty('--row-off', `${(i % 2 === 0 ? -1 : 1) * 24}px`);
     wall.appendChild(col);
     return col;
   });
@@ -260,8 +265,9 @@ function buildS09(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   let step = 420;
   let lastEra = -1;
   const measureWall = () => {
-    const colW = cards[0]?.offsetWidth || 360;
-    const gap = e.vw < 900 ? 24 : 56;
+    const mob = e.vw < 900;
+    const colW = cards[0]?.offsetWidth || (mob ? 256 : 360);
+    const gap = mob ? 20 : 56;
     wall.style.marginLeft = `-${Math.round(colW / 2)}px`;
     step = colW + gap;
   };
@@ -271,11 +277,12 @@ function buildS09(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     stage,
     () => Math.round(e.vh * 2.9),
     (p) => {
+      const mob = e.vw < 900;
       const idxF = p * (cards.length - 1);
       const frac = idxF - Math.floor(idxF);
-      const dollyZ = -210 * Math.sin(Math.PI * frac);
+      const dollyZ = (mob ? -90 : -210) * Math.sin(Math.PI * frac);
       const panX = -idxF * step;
-      const panY = Math.sin(p * Math.PI * 2) * 22;
+      const panY = Math.sin(p * Math.PI * 2) * (mob ? 10 : 22);
       wall.style.transform = `translate3d(${panX.toFixed(1)}px,${panY.toFixed(1)}px,${dollyZ.toFixed(1)}px)`;
 
       spot.style.transform = `translate3d(${(Math.sin(p * Math.PI * 3) * 60).toFixed(1)}px,${(Math.cos(p * Math.PI * 2) * 24).toFixed(1)}px,0)`;
@@ -284,9 +291,10 @@ function buildS09(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       cards.forEach((c, i) => {
         const dist = Math.abs(i - idxF);
         const focus = ease(clamp(1 - dist / 1.1));
-        const tz = focus * 110 - dist * 30;
-        const sc = 0.86 + focus * 0.18;
-        c.style.transform = `translate3d(0,var(--row-off),${tz.toFixed(1)}px) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        const tz = focus * (mob ? 44 : 110) - dist * (mob ? 22 : 30);
+        const sc = (mob ? 0.88 : 0.86) + focus * (mob ? 0.12 : 0.18);
+        const rowY = mob ? '0px' : 'var(--row-off)';
+        c.style.transform = `translate3d(0,${rowY},${tz.toFixed(1)}px) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
         c.style.opacity = (0.38 + focus * 0.62).toFixed(3);
       });
 

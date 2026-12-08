@@ -20,8 +20,20 @@ export function chapterShell(ch: Ch): HTMLElement {
   wrap.dataset.chapter = String(ch);
   wrap.innerHTML = `
     <header class="ch-head">
-      <div class="ch-kicker">CHƯƠNG ${info.roman} · ${info.year} · ${info.label}</div>
-      <h2 class="ch-title">${info.name}</h2>
+      <div class="ch-head-grid">
+        <div class="ch-head-main">
+          <div class="ch-kicker">
+            <span class="ch-badge">CHƯƠNG ${info.roman}</span>
+            <span class="ch-year">${info.year}</span>
+            <span class="ch-label">${info.label}</span>
+          </div>
+          <h2 class="ch-title">${info.name}</h2>
+        </div>
+        <div class="ch-head-aside">
+          <div class="ch-span">MỤC ${info.span}</div>
+          <p class="ch-summary">${info.summary}</p>
+        </div>
+      </div>
       <div class="ch-rule" aria-hidden="true"></div>
     </header>
   `;
@@ -32,11 +44,13 @@ export function sectionHeader(sec: SectionCfg, snap = false): HTMLElement {
   const head = document.createElement('header');
   head.className = `sec-head${snap ? ' snap-head' : ''}`;
   head.innerHTML = `
-    <div class="sec-meta">
-      <span class="sec-no">${String(sec.no).padStart(2, '0')} / 15</span>
-      <span class="sec-mech">${sec.mech}</span>
+    <div class="sec-head-main">
+      <div class="sec-meta">
+        <span class="sec-no">${String(sec.no).padStart(2, '0')} / 15</span>
+        <span class="sec-mech">${sec.mech}</span>
+      </div>
+      <h3 class="sec-title">${sec.title}</h3>
     </div>
-    <h3 class="sec-title">${sec.title}</h3>
     <p class="sec-note">${sec.note}</p>
   `;
   return head;

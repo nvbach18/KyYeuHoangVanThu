@@ -25,7 +25,7 @@ export function mountThread(e: Engine) {
   const size = () => {
     horizontal = e.vw < 900;
     W = horizontal ? e.vw : 120;
-    H = horizontal ? 26 : e.vh;
+    H = horizontal ? 46 : e.vh;
     dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = W * dpr;
     cv.height = H * dpr;
@@ -50,70 +50,74 @@ export function mountThread(e: Engine) {
   };
 
   const drawHorizontal = () => {
-    const pad = 16;
-    const span = Math.max(1, W - pad * 2);
+    const padL = 16;
+    const padR = 62; // Clear right slot for the 3-bar Quick Menu button inside the unified bar
+    const span = Math.max(1, W - padL - padR);
     const prog = clamp(e.y / Math.max(1, e.docH));
-    const headX = pad + prog * span;
-    const y0 = 9;
+    const headX = padL + prog * span;
+    const y0 = 16;
     const dh = e.y + e.vh * 0.5;
     const { w2, w3 } = e.blendAt(dh);
     const col = w3 > 0 ? mix(NAVY, SKY, w3) : mix(BRASS, NAVY, w2);
 
-    // Base hairline
-    ctx.strokeStyle = rgba(col, 0.18);
-    ctx.lineWidth = 1.25;
+    // Base hairline track
+    ctx.strokeStyle = rgba(col, 0.2);
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(pad, y0);
-    ctx.lineTo(W - pad, y0);
+    ctx.moveTo(padL, y0);
+    ctx.lineTo(W - padR, y0);
     ctx.stroke();
 
     // Soft chapter III optical aura
-    if (w3 > 0.05 && headX > pad) {
-      ctx.strokeStyle = rgba(col, 0.2 * w3);
-      ctx.lineWidth = 6 * w3;
-      ctx.lineCap = 'round';
+    if (w3 > 0.05 && headX > padL) {
+      ctx.strokeStyle = rgba(col, 0.24 * w3);
+      ctx.lineWidth = 7 * w3;
       ctx.beginPath();
-      ctx.moveTo(pad, y0);
+      ctx.moveTo(padL, y0);
       ctx.lineTo(headX, y0);
       ctx.stroke();
     }
 
     // Active progress thread
-    if (headX > pad) {
-      ctx.strokeStyle = rgba(col, 0.92);
-      ctx.lineWidth = 2;
-      ctx.lineCap = 'round';
+    if (headX > padL) {
+      ctx.strokeStyle = rgba(col, 0.94);
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(pad, y0);
+      ctx.moveTo(padL, y0);
       ctx.lineTo(headX, y0);
       ctx.stroke();
     }
 
-    // Subtle chapter markers along the top bar
+    // Subtle chapter markers along the track
     for (let c = 1; c <= 3; c++) {
       const top = e.chTop[c];
       if (!top) continue;
-      const mx = pad + clamp(top / Math.max(1, e.docH)) * span;
-      ctx.fillStyle = rgba(col, mx <= headX ? 0.65 : 0.22);
-      ctx.fillRect(mx - 0.5, y0 - 3, 1, 6);
+      const mx = padL + clamp(top / Math.max(1, e.docH)) * span;
+      ctx.fillStyle = rgba(col, mx <= headX ? 0.72 : 0.26);
+      ctx.fillRect(mx - 0.5, y0 - 4, 1.2, 8);
     }
 
     // Glowing progress bead
-    ctx.fillStyle = rgba(col, 0.2 + 0.2 * w3);
+    ctx.fillStyle = rgba(col, 0.22 + 0.22 * w3);
     ctx.beginPath();
-    ctx.arc(headX, y0, 5.5 + 2.5 * w3, 0, Math.PI * 2);
+    ctx.arc(headX, y0, 6 + 2.5 * w3, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = rgba(col, 1);
     ctx.beginPath();
-    ctx.arc(headX, y0, 2.5, 0, Math.PI * 2);
+    ctx.arc(headX, y0, 3, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crisp minimal year label below the bead (clamped inside screen bounds)
-    const label = e.chapter === 3 && prog > 0.97 ? '→ ∞' : String(Math.round(yearAt(dh)));
-    ctx.font = '600 9px "JetBrains Mono", monospace';
-    ctx.fillStyle = rgba(col, 0.85);
-    ctx.textAlign = prog < 0.08 ? 'left' : prog > 0.92 ? 'right' : 'center';
-    ctx.fillText(label, headX, 22);
+    // Crisp minimal chapter + year readout below the track
+    const chTag = ['BÌA', 'CH. I', 'CH. II', 'CH. III'][e.chapter] || 'BÌA';
+    const yrTxt = e.chapter === 3 && prog > 0.97 ? '→ ∞' : String(Math.round(yearAt(dh)));
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = rgba(col, 0.92);
+    ctx.textAlign = 'left';
+    ctx.fillText(`${chTag} · ${yrTxt}`, padL, 36);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = rgba(col, 0.55);
+    ctx.fillText(`${Math.round(prog * 100)}%`, W - padR, 36);
     ctx.textAlign = 'left';
   };
 
