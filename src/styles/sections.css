@@ -303,7 +303,7 @@
   left: 0;
   width: 2400px;
   height: 1400px;
-  transform-origin: center center;
+  transform-origin: 0 0;
   transform-style: preserve-3d;
 }
 .s04-svg { width: 100%; height: 100%; display: block; }
@@ -312,7 +312,7 @@
 .s04-pin.is-current .s04-pin-halo { opacity: 1; }
 .s04-pin.is-current .s04-pin-core { fill: #E0262D; }
 .s04-nodes { position: absolute; inset: 0; transform-style: preserve-3d; }
-.s04-node { position: absolute; width: 320px; transform-style: preserve-3d; }
+.s04-node { position: absolute; width: clamp(248px, 24vw, 300px); transform-style: preserve-3d; }
 
 /* ---------- S05: 3D Library Card-Catalog Fan-Out ---------- */
 .s05-catalog {
@@ -1173,7 +1173,7 @@
   /* S04: Historical Map Camera Rig */
   .s04-hud { top: 56px; left: 16px; right: 16px; padding: 9px 12px; border-radius: 6px; }
   .s04-hud-name { font-size: 14px; }
-  .s04-node { width: min(252px, 74vw); }
+  .s04-node { width: min(236px, 68vw); }
 
   /* S05: 3D Card-Catalog Fan-Out */
   .s05-pocket { width: min(268px, 76vw); }

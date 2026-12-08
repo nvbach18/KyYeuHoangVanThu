@@ -401,17 +401,17 @@ function buildS04(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
       routeDraw.setProgress(seg / Math.max(1, pts.length - 1));
 
       const mob = e.vw < 900;
-      const cx = stage.clientWidth * 0.5 - camX;
-      const cy = stage.clientHeight * (mob ? 0.62 : 0.52) - camY;
-      map.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0) rotateX(15deg)`;
+      const cx = stage.clientWidth * 0.5;
+      const cy = stage.clientHeight * (mob ? 0.77 : 0.74);
+      map.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0) rotateX(15deg) translate3d(${(-camX).toFixed(1)}px,${(-camY).toFixed(1)}px,0)`;
 
       frames.forEach((node, i) => {
         const dist = Math.abs(i - seg);
         const pop = ease(clamp(1 - dist / 1.15));
-        const tz = pop * (mob ? 70 : 110);
-        const sc = (mob ? 0.68 : 0.72) + pop * (mob ? 0.28 : 0.34);
+        const tz = pop * (mob ? 56 : 84);
+        const sc = (mob ? 0.68 : 0.72) + pop * (mob ? 0.26 : 0.28);
         const topCut = (1 - pop) * 92;
-        node.style.transform = `translate3d(-50%,-108%,${tz.toFixed(1)}px) rotateX(${(-15 * pop).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
+        node.style.transform = `translate3d(-50%,-106%,${tz.toFixed(1)}px) rotateX(${(-15 * pop).toFixed(1)}deg) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
         node.style.opacity = (0.18 + pop * 0.82).toFixed(3);
         node.style.clipPath = `polygon(0% ${topCut.toFixed(1)}%, 22% ${(topCut * 0.92).toFixed(1)}%, 48% ${topCut.toFixed(1)}%, 76% ${(topCut * 0.9).toFixed(1)}%, 100% ${topCut.toFixed(1)}%, 100% 100%, 0% 100%)`;
       });
