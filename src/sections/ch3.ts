@@ -90,8 +90,8 @@ function buildS12(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   stage.innerHTML = `
     <div class="s12-orbit">
       <svg class="s12-rings" viewBox="0 0 1200 720" aria-hidden="true">
-        <ellipse cx="600" cy="360" rx="460" ry="185" fill="none" stroke="rgba(14,165,233,0.28)" stroke-width="1" transform="rotate(-8 600 360)" />
-        <ellipse cx="600" cy="360" rx="330" ry="128" fill="none" stroke="rgba(37,99,235,0.2)" stroke-width="1" stroke-dasharray="4 6" transform="rotate(-8 600 360)" />
+        <ellipse cx="600" cy="360" rx="460" ry="185" fill="none" stroke="rgba(34,211,238,0.42)" stroke-width="1" transform="rotate(-8 600 360)" />
+        <ellipse cx="600" cy="360" rx="330" ry="128" fill="none" stroke="rgba(129,140,248,0.4)" stroke-width="1" stroke-dasharray="4 6" transform="rotate(-8 600 360)" />
       </svg>
       <div class="s12-nodes"></div>
       <div class="s12-readout">
@@ -328,14 +328,14 @@ function buildS15(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     <div class="s15-sky">
       <div class="s15-horizon gpu" aria-hidden="true"></div>
       <svg class="s15-constellation gpu" viewBox="0 0 1200 220" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <polyline points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="#0EA5E9" stroke-width="1.6" />
-        <line x1="60" y1="186" x2="1140" y2="186" stroke="rgba(2,132,199,0.45)" stroke-width="1" stroke-dasharray="4 6" />
+        <polyline points="80,150 230,90 380,130 530,70 680,120 830,80 980,115 1120,60" fill="none" stroke="#22D3EE" stroke-width="1.6" style="filter:drop-shadow(0 0 4px rgba(34,211,238,0.7))" />
+        <line x1="60" y1="186" x2="1140" y2="186" stroke="rgba(129,140,248,0.5)" stroke-width="1" stroke-dasharray="4 6" />
         ${[80, 230, 380, 530, 680, 830, 980, 1120]
-          .map((x, i) => `<circle cx="${x}" cy="${[150, 90, 130, 70, 120, 80, 115, 60][i]}" r="4.5" fill="#0EA5E9" />`)
+          .map((x, i) => `<circle cx="${x}" cy="${[150, 90, 130, 70, 120, 80, 115, 60][i]}" r="4.5" fill="#67E8F9" />`)
           .join('')}
-        <text x="68" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#0284C7">1967</text>
-        <text x="580" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#0284C7">2027</text>
-        <text x="1065" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#2563EB">TƯƠNG LAI →</text>
+        <text x="68" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#7DD3FC">1967</text>
+        <text x="580" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#7DD3FC">2027</text>
+        <text x="1065" y="210" font-family="JetBrains Mono, monospace" font-size="12" fill="#A5B4FC">TƯƠNG LAI →</text>
       </svg>
       <div class="s15-row"></div>
       <footer class="s15-epilogue gpu">

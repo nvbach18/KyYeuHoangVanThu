@@ -1,16 +1,17 @@
 import { clamp, type Engine } from './engine';
 
 type RGB = [number, number, number];
-const BRASS: RGB = [181, 133, 42];
-const NAVY: RGB = [14, 42, 71];
-const SKY: RGB = [14, 165, 233];
+const BRASS: RGB = [166, 40, 28]; // Ch.I — heritage roof-tile red on old school-yellow lime wash
+const NAVY: RGB = [224, 36, 44]; // Ch.II — vivid red on white & pastel ocean blue
+const OCEAN: RGB = [3, 105, 161]; // Ch.II — ocean-blue decade ticks
+const SKY: RGB = [34, 211, 238]; // Ch.III — neon cyan beam on deep futuristic space
 const mix = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as RGB;
 const rgba = (c: RGB, a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
 /**
  * "Mạch Nguồn" — one continuous vector thread from the 1967 cover to the 2027 horizon.
  * Drawn into a viewport-sized fixed canvas (own compositor layer) only for the visible slice of the document:
- * Ch.I brass fountain-pen ink weaving · Ch.II straight navy ruler with decade ticks · Ch.III luminous sky beam.
+ * Ch.I tile-red fountain-pen ink weaving · Ch.II straight vivid-red ruler with ocean-blue decade ticks · Ch.III neon cyan beam.
  */
 export function mountThread(e: Engine) {
   const cv = document.getElementById('mach-nguon') as HTMLCanvasElement;
@@ -164,7 +165,7 @@ export function mountThread(e: Engine) {
       const a = w2 * (1 - w3);
       if (a < 0.02) continue;
       const major = (yr - 1967) % 10 === 0;
-      ctx.fillStyle = rgba(NAVY, a * (sy < head ? 0.95 : 0.35));
+      ctx.fillStyle = rgba(OCEAN, a * (sy < head ? 0.95 : 0.35));
       ctx.fillRect(60 - (major ? 14 : 7), sy, major ? 28 : 14, 1);
       if (major) ctx.fillText(String(yr), 66, sy - 4);
     }

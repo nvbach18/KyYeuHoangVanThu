@@ -345,15 +345,15 @@ function buildS04(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
         <svg class="s04-svg" viewBox="0 0 2400 1400" aria-hidden="true">
           <defs>
             <pattern id="map-grid" width="80" height="80" patternUnits="userSpaceOnUse">
-              <path d="M80 0H0V80" fill="none" stroke="rgba(90,59,36,0.14)" stroke-width="1" />
+              <path d="M80 0H0V80" fill="none" stroke="rgba(110,52,30,0.16)" stroke-width="1" />
             </pattern>
           </defs>
           <rect width="2400" height="1400" fill="url(#map-grid)" />
-          <path d="${pathD}" fill="none" stroke="#B5852A" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round" />
+          <path d="${pathD}" fill="none" stroke="#B3301F" stroke-width="4" stroke-dasharray="10 8" stroke-linecap="round" />
           ${pts
             .map(
               ([x, y], i) =>
-                `<g transform="translate(${x},${y})"><circle r="16" fill="#EFE3CC" stroke="#8C6219" stroke-width="3" /><circle r="5" fill="#382315" /><text x="24" y="6" font-family="IBM Plex Mono, monospace" font-size="16" fill="#5A3B24">SITE 0${i + 1}</text></g>`,
+                `<g transform="translate(${x},${y})"><circle r="16" fill="#F6E7B0" stroke="#8E2219" stroke-width="3" /><circle r="5" fill="#B3301F" /><text x="24" y="6" font-family="IBM Plex Mono, monospace" font-size="16" fill="#4A2A1A">SITE 0${i + 1}</text></g>`,
             )
             .join('')}
         </svg>
