@@ -10,11 +10,12 @@
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },
   "dependencies": {
+    "@vercel/blob": "^0.27.0",
     "gsap": "^3.12.7",
     "lenis": "^1.1.20"
   },
   "devDependencies": {
+    "@vercel/node": "^5.0.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0"
   }
-}
