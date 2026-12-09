@@ -146,3 +146,153 @@ export function mountDirectionMarquee(opts: MarqueeOpts) {
     };
   });
 }
+
+const FRAME_TEXT_EXCLUSION =
+  '.frame, .f-stage, .f-meta, .f-empty, .s14-cinema-bar, #lightbox, #preloader, #dock, #quick-menu, #rail, #mob-jump';
+
+/**
+ * Applies smooth, zero-CLS scroll-reveal animations (fade-in + subtle upward translate3d)
+ * to all primary editorial typography across the page (headings, kickers, paragraphs, descriptions)
+ * while strictly excluding any text, captions, badges, or overlays inside image frames.
+ */
+export function mountTypographyReveals(root: HTMLElement | Document = document) {
+  const groupSelectors = [
+    '.cov-mid',
+    '.ch-head',
+    '.sec-head',
+    '.s06-beat-card',
+    '.s07-band-head',
+    '.intl-inner',
+    '.br-copy',
+  ];
+
+  const targetSelector = [
+    '.cov-cls',
+    '.cov-title',
+    '.cov-school',
+    '.cov-motto',
+    '.ch-kicker',
+    '.ch-title',
+    '.ch-span',
+    '.sec-meta',
+    '.sec-title',
+    '.sec-note',
+    '.s06-beat-meta',
+    '.s06-beat-title',
+    '.s06-beat-desc',
+    '.s07-band-lbl',
+    '.s07-era-chip',
+    '.intl-tag',
+    '.intl-credit',
+    '.br-tag',
+  ].join(', ');
+
+  const groups: { trigger: HTMLElement; targets: HTMLElement[] }[] = [];
+  const seen = new Set<HTMLElement>();
+
+  root.querySelectorAll<HTMLElement>(groupSelectors.join(', ')).forEach((group) => {
+    if (group.closest(FRAME_TEXT_EXCLUSION)) return;
+    const targets = [...group.querySelectorAll<HTMLElement>(targetSelector)].filter((el) => {
+      if (seen.has(el)) return false;
+      if (el.closest(FRAME_TEXT_EXCLUSION)) return false;
+      // Skip nodes already handled word-by-word by mountKineticReveal
+      if (el.querySelector('.kin-w')) return false;
+      seen.add(el);
+      return true;
+    });
+    if (targets.length) groups.push({ trigger: group, targets });
+  });
+
+  if (!groups.length) return null;
+
+  return createMediaScope(({ isReduced }) => {
+    if (isReduced) {
+      groups.forEach(({ targets }) => {
+        targets.forEach((el) => {
+          el.dataset.textReveal = 'done';
+          el.style.opacity = '';
+          el.style.transform = '';
+        });
+      });
+      return;
+    }
+
+    const triggers: ScrollTrigger[] = [];
+
+    groups.forEach(({ trigger, targets }) => {
+      const rect = trigger.getBoundingClientRect();
+      const alreadyInView = rect.top < window.innerHeight * 0.92;
+
+      if (alreadyInView) {
+        gsap.fromTo(
+          targets,
+          { opacity: 0, y: 16, force3D: true },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.65,
+            stagger: 0.08,
+            ease: 'power3.out',
+            force3D: true,
+            clearProps: 'transform,opacity,willChange',
+            onComplete: () => {
+              targets.forEach((el) => {
+                el.dataset.textReveal = 'done';
+              });
+            },
+          },
+        );
+        return;
+      }
+
+      gsap.set(targets, { opacity: 0, y: 18, force3D: true });
+      targets.forEach((el) => {
+        el.dataset.textReveal = 'pending';
+      });
+
+      const play = () => {
+        gsap.to(targets, {
+          opacity: 1,
+          y: 0,
+          duration: 0.68,
+          stagger: 0.08,
+          ease: 'power3.out',
+          force3D: true,
+          overwrite: 'auto',
+          clearProps: 'transform,opacity,willChange',
+          onComplete: () => {
+            targets.forEach((el) => {
+              el.dataset.textReveal = 'done';
+            });
+          },
+        });
+      };
+
+      const st = ScrollTrigger.create({
+        trigger,
+        start: 'top 88%',
+        once: true,
+        invalidateOnRefresh: true,
+        onEnter: play,
+        onRefresh: (self) => {
+          if (self.progress > 0) {
+            play();
+            self.kill();
+          }
+        },
+      });
+      triggers.push(st);
+    });
+
+    return () => {
+      triggers.forEach((t) => t.kill());
+      groups.forEach(({ targets }) => {
+        gsap.killTweensOf(targets);
+        targets.forEach((el) => {
+          el.style.opacity = '';
+          el.style.transform = '';
+        });
+      });
+    };
+  });
+}

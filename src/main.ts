@@ -7,7 +7,7 @@ import { FRAME, FRAMES, SECTION } from './data';
 import { Engine } from './engine';
 import type { FrameView } from './frame';
 import { appLog } from './logger';
-import { mountBackdropFlow, scheduleScrollRefresh } from './motion';
+import { mountBackdropFlow, mountTypographyReveals, scheduleScrollRefresh } from './motion';
 import { mountPreloader } from './preloader';
 import { buildChapter1 } from './sections/ch1';
 import { buildChapter2 } from './sections/ch2';
@@ -221,6 +221,7 @@ async function boot() {
   root.appendChild(buildChapter2(engine, mk));
   root.appendChild(buildBridge23(engine));
   root.appendChild(buildChapter3(engine, mk));
+  mountTypographyReveals(root);
 
   const onSaveMeta = async (patch: Partial<Meta>) => {
     if (!auth.isAdmin) return;

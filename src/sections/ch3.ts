@@ -1,9 +1,9 @@
 import { SECTIONS, type SectionCfg } from '../data';
-import { clamp, ease, pin, type Engine } from '../engine';
+import { clamp, ease, pin, range, type Engine } from '../engine';
 import { buildBreathingInterlude, prepareSvgDraw } from '../motion';
 import { chapterShell, sectionHeader, type MakeFrame } from './shared';
 
-/** Section 11: True 3D Z-Axis Optical Corridor */
+/** Section 11: Depth-Sorted Optical Corridor (Zero 3D backdrop-filter artifacts) */
 function buildS11(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   const el = document.createElement('section');
   el.id = sec.id;
@@ -15,7 +15,7 @@ function buildS11(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   stage.innerHTML = `
     <div class="s11-corridor">
       <div class="s11-focal-ring" aria-hidden="true"><span>FOCAL PLANE · Z = 000</span></div>
-      <div class="s11-hud"><span id="s11-tel">Z-AXIS // +0000 · NODE 11.01</span></div>
+      <div class="s11-hud"><span id="s11-tel">Z-AXIS // 000 · NODE 11.01</span></div>
       <div class="s11-space"></div>
     </div>
   `;
@@ -23,8 +23,8 @@ function buildS11(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   const tel = stage.querySelector<HTMLElement>('#s11-tel')!;
 
   const offsets = [
-    [-210, -55], [220, 48], [-190, 62], [205, -48],
-    [-215, -35], [195, 58], [-185, 45], [0, 0],
+    [-200, -48], [210, 42], [-185, 52], [195, -42],
+    [-205, -32], [190, 48], [-175, 38], [0, 0],
   ];
 
   const nodes = sec.frames.map((cfg, i) => {
@@ -36,36 +36,53 @@ function buildS11(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.appendChild(stage);
 
   let lastFocus = -1;
-  pin(e, stage, () => Math.round(e.vh * 3.2), (p) => {
-    const spacing = 520;
-    const span = (nodes.length - 1) * spacing + 1900;
+  pin(e, stage, () => Math.round(e.vh * 3.0), (p) => {
+    const mob = e.vw < 900;
+    const spacing = mob ? 520 : 540;
+    const leadZ = mob ? -160 : -460;
+    const span = (nodes.length - 1) * spacing + (mob ? 420 : 960);
     let best = 0;
     let bestAbs = Infinity;
 
     nodes.forEach((n, i) => {
-      const z = -1600 + p * span - i * spacing;
+      const z = leadZ + p * span - i * spacing;
       const absZ = Math.abs(z);
       if (absZ < bestAbs) {
         bestAbs = absZ;
         best = i;
       }
-      const inRange = z > -1750 && z < 520;
-      if (!inRange) {
+
+      const minZ = mob ? -620 : -1350;
+      const maxZ = mob ? 220 : 340;
+      if (z <= minZ || z >= maxZ) {
         n.view.root.style.opacity = '0';
+        n.view.root.style.visibility = 'hidden';
         n.view.root.style.pointerEvents = 'none';
         return;
       }
-      const focus = ease(clamp(1 - absZ / 420));
-      const fadeOut = z > 180 ? clamp(1 - (z - 180) / 300) : 1;
-      const fadeIn = clamp((z + 1700) / 600);
-      const alpha = fadeIn * fadeOut;
-      const xyScale = e.vw < 900 ? 0.28 : 1;
-      const x = n.ox * xyScale * (1 - focus * 0.45);
-      const y = n.oy * xyScale * (1 - focus * 0.45);
-      n.view.root.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z.toFixed(1)}px)`;
+
+      const focus = ease(clamp(1 - absZ / (mob ? 340 : 420)));
+      const fadeOut = z > 70 ? clamp(1 - (z - 70) / (maxZ - 70)) : 1;
+      const fadeIn = clamp((z - minZ) / (mob ? 320 : 560));
+      // Peak plateau at full 1.0 opacity when focused so solid white card masks background cards cleanly
+      const peakAlpha = focus > 0.72 ? 1 : (mob ? 0.16 + focus * 0.84 : 0.3 + focus * 0.7);
+      const alpha = clamp(fadeIn * fadeOut * peakAlpha);
+
+      const persp = mob ? 1050 : 1200;
+      const sc = clamp(persp / Math.max(420, persp - z), 0.56, mob ? 1.06 : 1.14);
+      const x = mob ? 0 : n.ox * (1 - focus);
+      const y = mob
+        ? z > 70
+          ? -(z - 70) * 0.55
+          : -z * 0.06
+        : n.oy * (1 - focus);
+
+      n.view.root.style.visibility = 'visible';
+      n.view.root.style.zIndex = String(Math.round(1000 + z));
+      n.view.root.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
       n.view.root.style.opacity = alpha.toFixed(3);
-      n.view.root.style.pointerEvents = focus > 0.45 ? 'auto' : 'none';
-      if (n.view.scrimEl) n.view.scrimEl.style.opacity = (0.58 * (1 - focus)).toFixed(3);
+      n.view.root.style.pointerEvents = focus > 0.5 ? 'auto' : 'none';
+      if (n.view.scrimEl) n.view.scrimEl.style.opacity = (0.35 * (1 - focus)).toFixed(3);
     });
 
     if (best !== lastFocus) {
@@ -232,7 +249,7 @@ function buildS13(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   return el;
 }
 
-/** Section 14: Synchronized Multi-Screen Spatial Theater */
+/** Section 14: Unclipped Multi-Screen Spatial Theater */
 function buildS14(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   const el = document.createElement('section');
   el.id = sec.id;
@@ -240,7 +257,7 @@ function buildS14(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
   el.appendChild(sectionHeader(sec));
 
   const stage = document.createElement('div');
-  stage.className = 'stage s14-stage';
+  stage.className = 's14-stage';
   stage.innerHTML = `
     <div class="s14-theater">
       <div class="s14-col s14-col-left"><div class="s14-stream gpu" data-dir="-1"></div></div>
@@ -255,6 +272,7 @@ function buildS14(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
     </div>
   `;
 
+  const theater = stage.querySelector<HTMLElement>('.s14-theater')!;
   const leftStream = stage.querySelector<HTMLElement>('.s14-col-left .s14-stream')!;
   const rightStream = stage.querySelector<HTMLElement>('.s14-col-right .s14-stream')!;
   const center = stage.querySelector<HTMLElement>('.s14-center')!;
@@ -276,46 +294,19 @@ function buildS14(e: Engine, sec: SectionCfg, mk: MakeFrame): HTMLElement {
 
   el.appendChild(stage);
 
-  let hoverL = false;
-  let hoverR = false;
-  leftStream.addEventListener('pointerenter', () => { hoverL = true; });
-  leftStream.addEventListener('pointerleave', () => { hoverL = false; });
-  rightStream.addEventListener('pointerenter', () => { hoverR = true; });
-  rightStream.addEventListener('pointerleave', () => { hoverR = false; });
-
-  let scrollP = 0;
-  let offL = 0;
-  let offR = 0;
-
-  pin(e, stage, () => Math.round(e.vh * 2.5), (p) => {
-    scrollP = p;
-    const mob = e.vw < 900;
-    const open = ease(clamp(p / 0.36));
-    const ix = (1 - open) * (mob ? 6 : 11);
-    const iy = (1 - open) * (mob ? 5 : 9);
-    const rad = 12 + (1 - open) * 20;
-    const sc = 0.92 + Math.sin(p * Math.PI) * 0.08;
-    center.style.clipPath = `inset(${iy.toFixed(1)}% ${ix.toFixed(1)}% round ${rad.toFixed(1)}px)`;
-    center.style.transform = `translate3d(0,0,${(Math.sin(p * Math.PI) * 40).toFixed(1)}px) scale3d(${sc.toFixed(3)},${sc.toFixed(3)},1)`;
-  });
-
-  e.subscribe((eng) => {
-    if (!eng.isOn(el) || !eng.motion) return;
-    const mob = eng.vw < 900;
-    const targetL = (0.5 - scrollP) * (mob ? 130 : 280);
-    const targetR = (scrollP - 0.5) * (mob ? 160 : 320);
-    // Decelerate stream smoothly when hovered so reader can inspect portraits effortlessly
-    const kL = hoverL ? 0.025 : 0.12;
-    const kR = hoverR ? 0.025 : 0.12;
-    offL += (targetL - offL) * kL;
-    offR += (targetR - offR) * kR;
-    if (mob) {
-      leftStream.style.transform = `translate3d(${offL.toFixed(1)}px,0,0)`;
-      rightStream.style.transform = `translate3d(${offR.toFixed(1)}px,0,0)`;
-    } else {
-      leftStream.style.transform = `translate3d(0,${offL.toFixed(1)}px,0)`;
-      rightStream.style.transform = `translate3d(0,${offR.toFixed(1)}px,0)`;
+  // Subtle unclipped parallax drift on desktop fine-pointer only; zero truncation on mobile/desktop
+  range(e, theater, (p) => {
+    if (!e.motion || !e.finePointer || e.vw < 900) {
+      leftStream.style.transform = 'none';
+      rightStream.style.transform = 'none';
+      center.style.transform = 'none';
+      return;
     }
+    const shift = (p - 0.5) * 32;
+    const sc = 0.985 + Math.sin(clamp(p) * Math.PI) * 0.015;
+    leftStream.style.transform = `translate3d(0,${(-shift).toFixed(1)}px,0)`;
+    rightStream.style.transform = `translate3d(0,${shift.toFixed(1)}px,0)`;
+    center.style.transform = `scale3d(${sc.toFixed(4)},${sc.toFixed(4)},1)`;
   });
 
   e.cull(el, [center, leftStream, rightStream, ...leftFrames, ...rightFrames]);
