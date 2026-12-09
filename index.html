@@ -10,6 +10,7 @@
     />
     <meta name="keywords" content="THPT Hoàng Văn Thụ, Kỷ yếu 60 năm, The Memory Book, 1967 2027, Việt-Ba B, Mạch Nguồn Hoàng Văn Thụ, kỷ yếu số" />
     <meta name="author" content="Trường THPT Hoàng Văn Thụ" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#EEDAB2" />
     <link rel="canonical" href="https://nvbach18.github.io/KyYeuHoangVanThu/" />
 
@@ -98,7 +99,7 @@
     <nav id="rail" aria-label="Điều hướng chương và thập niên"></nav>
     <nav id="mob-jump" aria-label="Chuyển nhanh chương trên di động"></nav>
     <button type="button" id="audio-toggle" class="audio-toggle" aria-pressed="false" aria-label="Bật hoặc tắt nhạc nền piano" title="Bật nhạc nền piano nhẹ"></button>
-    <div id="quick-menu"></div>
+    <div id="quick-menu" hidden aria-hidden="true"></div>
     <div id="drive-toast" class="drive-toast" role="status" aria-live="polite" hidden></div>
 
     <main id="root">
@@ -124,7 +125,6 @@
 
     <aside id="dock" aria-label="Curator Studio"></aside>
     <div id="lightbox" role="dialog" aria-modal="true" aria-hidden="true"></div>
-    <button type="button" id="admin-stealth-btn" class="admin-stealth" title="Đăng nhập quản trị (Ctrl+Shift+A)" aria-label="Đăng nhập quản trị"></button>
     <div id="admin-modal" role="dialog" aria-modal="true" aria-hidden="true"></div>
 
     <script src="https://accounts.google.com/gsi/client" async defer></script>

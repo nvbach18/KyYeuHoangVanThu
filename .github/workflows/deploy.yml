@@ -36,7 +36,6 @@ jobs:
           VITE_GOOGLE_API_KEY: ${{ vars.VITE_GOOGLE_API_KEY || secrets.VITE_GOOGLE_API_KEY }}
           VITE_DRIVE_FOLDER_ID: ${{ vars.VITE_DRIVE_FOLDER_ID || secrets.VITE_DRIVE_FOLDER_ID }}
           VITE_ADMIN_EMAILS: ${{ vars.VITE_ADMIN_EMAILS || secrets.VITE_ADMIN_EMAILS }}
-          VITE_LOCAL_ADMIN_PIN: ${{ vars.VITE_LOCAL_ADMIN_PIN || secrets.VITE_LOCAL_ADMIN_PIN }}
         run: npm run build
 
       - name: Add .nojekyll

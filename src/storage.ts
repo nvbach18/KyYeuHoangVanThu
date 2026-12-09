@@ -1,5 +1,12 @@
 import type { AdminAuth } from './auth';
 import { GoogleDriveClient, type DriveFrameEntry, type DriveManifest } from './drive';
+import {
+  isAllowedMediaUrl,
+  sanitizeFileName,
+  sanitizeMetaPatch,
+  sanitizeRecPatch,
+  validateUploadFile,
+} from './security';
 
 export type MediaKind = 'image' | 'video';
 
@@ -57,14 +64,17 @@ const MAX_EDGE = 1600;
 
 export const isVideoBlob = (file: Blob): boolean => file.type.startsWith('video/');
 
-/** Downscale images to WebP <=1600px off the main thread; videos & GIF/SVG pass through intact. */
+/** Validate MIME & size (blocks SVG XSS), then downscale raster images to WebP <=1600px off the main thread. */
 export async function prepareMedia(file: Blob): Promise<{ blob: Blob; kind: MediaKind; ext: string }> {
-  if (isVideoBlob(file)) {
-    const ext = file.type.includes('webm') ? 'webm' : file.type.includes('quicktime') ? 'mov' : 'mp4';
-    return { blob: file, kind: 'video', ext };
+  const check = validateUploadFile(file);
+  if (!check.ok) {
+    throw new Error(check.reason);
   }
-  if (file.type === 'image/gif' || file.type === 'image/svg+xml') {
-    return { blob: file, kind: 'image', ext: file.type.includes('gif') ? 'gif' : 'svg' };
+  if (check.kind === 'video') {
+    return { blob: file, kind: 'video', ext: check.ext };
+  }
+  if (check.mimeType === 'image/gif') {
+    return { blob: file, kind: 'image', ext: 'gif' };
   }
   try {
     const bmp = await createImageBitmap(file);
@@ -85,7 +95,7 @@ export async function prepareMedia(file: Blob): Promise<{ blob: Blob; kind: Medi
     const out = await new Promise<Blob>((ok) => c.toBlob((b) => ok(b ?? file), 'image/webp', 0.86));
     return { blob: out, kind: 'image', ext: 'webp' };
   } catch {
-    return { blob: file, kind: 'image', ext: 'bin' };
+    return { blob: file, kind: 'image', ext: check.ext };
   }
 }
 
@@ -157,16 +167,18 @@ export class LocalIndexedDBProvider implements MediaStorageProvider {
   async put(id: string, file: Blob, _relFolder?: string, fileName?: string, patch?: RecPatch): Promise<Rec> {
     const prev = await this.get(id);
     const prepared = await prepareMedia(file);
+    const cleanPatch = patch ? sanitizeRecPatch(patch) : undefined;
+    const safeName = sanitizeFileName(fileName || `${id}.${prepared.ext}`, `${id}.${prepared.ext}`);
     const rec: Rec = {
       id,
       fx: 50,
       fy: 50,
       ...prev,
-      ...patch,
+      ...cleanPatch,
       blob: prepared.blob,
       mediaKind: prepared.kind,
       mimeType: prepared.blob.type,
-      fileName: fileName || `${id}.${prepared.ext}`,
+      fileName: safeName,
       at: Date.now(),
     };
     await this.saveRecord(rec);
@@ -176,7 +188,7 @@ export class LocalIndexedDBProvider implements MediaStorageProvider {
 
   async patch(id: string, p: RecPatch): Promise<Rec> {
     const prev = await this.get(id);
-    const rec: Rec = { id, fx: 50, fy: 50, ...prev, ...p, at: Date.now() };
+    const rec: Rec = { id, fx: 50, fy: 50, ...prev, ...sanitizeRecPatch(p), at: Date.now() };
     await this.saveRecord(rec);
     return rec;
   }
@@ -203,7 +215,7 @@ export class LocalIndexedDBProvider implements MediaStorageProvider {
   }
 
   async saveMeta(m: Partial<Meta>): Promise<Meta> {
-    const next = { ...(await this.meta()), ...m };
+    const next = { ...(await this.meta()), ...sanitizeMetaPatch(m) };
     this.memMeta = next;
     if (this.db) await this.run('meta', 'readwrite', (s) => s.put(next, 'cover'));
     return next;
@@ -454,14 +466,18 @@ export class HybridMemoryStorage implements MediaStorageProvider {
 
   url(r: Rec, maxWidth = 800): string | null {
     const localUrl = this.local.url(r);
-    if (localUrl) return localUrl;
-    if (r.driveFileId) return this.drive.mediaUrl(r.driveFileId, this.mediaKind(r), maxWidth);
+    if (localUrl && isAllowedMediaUrl(localUrl)) return localUrl;
+    if (r.driveFileId) {
+      const remote = this.drive.mediaUrl(r.driveFileId, this.mediaKind(r), maxWidth);
+      return isAllowedMediaUrl(remote) ? remote : null;
+    }
     return null;
   }
 
   fallbackUrl(r: Rec, maxWidth = 800): string | null {
     if (!r.driveFileId || this.mediaKind(r) !== 'image') return null;
-    return this.drive.fallbackImageUrl(r.driveFileId, maxWidth);
+    const remote = this.drive.fallbackImageUrl(r.driveFileId, maxWidth);
+    return isAllowedMediaUrl(remote) ? remote : null;
   }
 
   mediaKind(r: Rec): MediaKind {

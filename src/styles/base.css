@@ -87,7 +87,19 @@ body[data-chapter="3"] {
   --surface: var(--c3-tint);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+*, *::before, *::after {
+  box-sizing: border-box;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar,
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 
 html {
   scroll-padding-top: 64px;
@@ -104,6 +116,13 @@ html, body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input, textarea, select {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 h1, h2, h3, h4 { text-wrap: balance; }
@@ -1890,35 +1909,9 @@ body[data-exhibition="true"] .exit-exh { display: inline-flex; }
 .sd-admin-who { font-family: var(--f-mono); font-size: 10.5px; color: #86EFAC; margin-top: 3px; }
 .sd-actions { flex-wrap: wrap; }
 
-/* Discreet hidden admin trigger in bottom-left corner (almost invisible to guests) */
 .admin-stealth {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  z-index: 45;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 1.5px solid var(--ink-soft);
-  border-radius: 50%;
-  background: transparent;
-  opacity: 0.14;
-  cursor: pointer;
-  transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+  display: none !important;
 }
-.admin-stealth::after {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.admin-stealth:hover, .admin-stealth:focus-visible {
-  opacity: 0.85;
-  transform: scale3d(1.25, 1.25, 1);
-  outline: none;
-}
-body[data-admin="true"] .admin-stealth { opacity: 0.55; }
 
 /* Admin Login Modal */
 #admin-modal {
@@ -1984,8 +1977,9 @@ body[data-admin="true"] .admin-stealth { opacity: 0.55; }
 .am-msg[data-kind="err"] { color: #FCA5A5; }
 .am-msg[data-kind="ok"] { color: #86EFAC; }
 
-/* ==================== 3-BAR QUICK MENU (AUTO-SCROLL · LOGIN · LOG) ==================== */
+/* ==================== 3-BAR QUICK MENU (HIDDEN BY DEFAULT) ==================== */
 #quick-menu {
+  display: none !important;
   --qm-bg: rgba(253, 247, 234, 0.94);
   --qm-border: rgba(125, 70, 18, 0.28);
   --qm-ink: var(--c1-ink);

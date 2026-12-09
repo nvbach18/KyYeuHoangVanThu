@@ -1,16 +1,17 @@
+import { isValidClientId, isValidDriveId, isValidEmail, sanitizeText } from './security';
+
 export interface EnvConfig {
   clientId: string;
   apiKey: string;
   folderId: string;
   adminEmails: string[];
-  localPin: string;
 }
 
 export interface AdminSession {
-  mode: 'google' | 'local';
+  mode: 'google';
   email: string;
   name: string;
-  accessToken: string | null;
+  accessToken: string;
   expiresAt: number;
 }
 
@@ -43,65 +44,57 @@ declare global {
   }
 }
 
-const RUNTIME_KEY = 'memory-book-runtime-cfg-v1';
-const SESSION_KEY = 'memory-book-admin-session-v1';
+const LEGACY_RUNTIME_KEY = 'memory-book-runtime-cfg-v1';
+const SESSION_KEY = 'memory-book-admin-session-v2';
+const LEGACY_SESSION_KEY = 'memory-book-admin-session-v1';
+const MAX_SESSION_TTL_MS = 3600 * 1000;
 const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
 
 function parseEmails(raw: string): string[] {
   return raw
     .split(/[,;\s]+/)
     .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+    .filter((s) => isValidEmail(s));
 }
 
-/** Extract bare folder ID whether user pasted a full Google Drive folder URL or just the ID. */
+/** Extract and validate bare Drive folder ID whether configured as URL or raw ID. */
 export function normalizeFolderId(input: string): string {
   const s = input.trim();
   const m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
-  return m ? m[1] : s;
+  const candidate = m ? m[1] : s;
+  return isValidDriveId(candidate) ? candidate : '';
 }
 
+/** Load immutable build-time configuration only (never accepts untrusted client localStorage overrides). */
 export function loadConfig(): EnvConfig {
-  const env = import.meta.env;
-  let saved: Partial<{ clientId: string; apiKey: string; folderId: string; adminEmails: string }> = {};
   try {
-    const raw = localStorage.getItem(RUNTIME_KEY);
-    if (raw) saved = JSON.parse(raw);
+    localStorage.removeItem(LEGACY_RUNTIME_KEY);
+    sessionStorage.removeItem(LEGACY_SESSION_KEY);
   } catch {
-    // Ignore storage read errors
+    // Ignore storage cleanup errors
   }
-  const clientId = (saved.clientId || env.VITE_GOOGLE_CLIENT_ID || '').trim();
-  const apiKey = (saved.apiKey || env.VITE_GOOGLE_API_KEY || '').trim();
-  const folderId = normalizeFolderId(saved.folderId || env.VITE_DRIVE_FOLDER_ID || '');
-  const adminEmails = parseEmails(saved.adminEmails || env.VITE_ADMIN_EMAILS || '');
-  const localPin = (env.VITE_LOCAL_ADMIN_PIN || 'hvt1967').trim();
-  return { clientId, apiKey, folderId, adminEmails, localPin };
+
+  const env = import.meta.env;
+  const rawCid = (env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const clientId = isValidClientId(rawCid) ? rawCid : '';
+  const apiKey = (env.VITE_GOOGLE_API_KEY || '').trim();
+  const folderId = normalizeFolderId(env.VITE_DRIVE_FOLDER_ID || '');
+  const adminEmails = parseEmails(env.VITE_ADMIN_EMAILS || '');
+  return { clientId, apiKey, folderId, adminEmails };
 }
 
-export function saveRuntimeConfig(patch: {
-  clientId?: string;
-  apiKey?: string;
-  folderId?: string;
-  adminEmails?: string;
-}): EnvConfig {
-  let prev: Record<string, string> = {};
-  try {
-    const raw = localStorage.getItem(RUNTIME_KEY);
-    if (raw) prev = JSON.parse(raw);
-  } catch {
-    // Ignore
-  }
-  const next = { ...prev };
-  if (patch.clientId !== undefined) next.clientId = patch.clientId.trim();
-  if (patch.apiKey !== undefined) next.apiKey = patch.apiKey.trim();
-  if (patch.folderId !== undefined) next.folderId = normalizeFolderId(patch.folderId);
-  if (patch.adminEmails !== undefined) next.adminEmails = patch.adminEmails.trim();
-  try {
-    localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
-  return loadConfig();
+function isValidStoredSession(raw: unknown, allowedEmails: readonly string[]): raw is AdminSession {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const s = raw as Record<string, unknown>;
+  if (s.mode !== 'google') return false;
+  if (!isValidEmail(s.email)) return false;
+  const email = s.email.trim().toLowerCase();
+  if (allowedEmails.length === 0 || !allowedEmails.includes(email)) return false;
+  if (typeof s.accessToken !== 'string' || s.accessToken.length < 20 || s.accessToken.length > 4096) return false;
+  if (typeof s.expiresAt !== 'number' || !Number.isFinite(s.expiresAt)) return false;
+  const now = Date.now();
+  if (s.expiresAt <= now + 30_000 || s.expiresAt > now + MAX_SESSION_TTL_MS + 60_000) return false;
+  return true;
 }
 
 export class AdminAuth {
@@ -114,7 +107,7 @@ export class AdminAuth {
   }
 
   get isAdmin(): boolean {
-    return this.session !== null;
+    return Boolean(this.session && this.token);
   }
 
   get token(): string | null {
@@ -124,7 +117,7 @@ export class AdminAuth {
   }
 
   get hasGoogleOAuth(): boolean {
-    return Boolean(this.config.clientId);
+    return Boolean(this.config.clientId && this.config.adminEmails.length > 0);
   }
 
   get hasDriveFolder(): boolean {
@@ -149,7 +142,7 @@ export class AdminAuth {
       if (s) sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
       else sessionStorage.removeItem(SESSION_KEY);
     } catch {
-      // Ignore
+      // Ignore storage write errors
     }
   }
 
@@ -160,11 +153,18 @@ export class AdminAuth {
         document.body.dataset.admin = 'false';
         return;
       }
-      const parsed = JSON.parse(raw) as AdminSession;
-      if (parsed && parsed.expiresAt > Date.now() + 30_000) {
-        this.session = parsed;
+      const parsed: unknown = JSON.parse(raw);
+      if (isValidStoredSession(parsed, this.config.adminEmails)) {
+        this.session = {
+          mode: 'google',
+          email: parsed.email.trim().toLowerCase(),
+          name: sanitizeText(parsed.name, 120) || parsed.email,
+          accessToken: parsed.accessToken,
+          expiresAt: parsed.expiresAt,
+        };
       } else {
         sessionStorage.removeItem(SESSION_KEY);
+        this.session = null;
       }
     } catch {
       this.session = null;
@@ -174,12 +174,12 @@ export class AdminAuth {
 
   async signInWithGoogle(prompt: 'consent' | 'select_account' | '' = 'select_account'): Promise<AdminSession> {
     this.reloadConfig();
-    if (!this.config.clientId) {
-      throw new Error('Chưa cấu hình VITE_GOOGLE_CLIENT_ID. Hãy nhập Google Client ID trong .env hoặc phần cài đặt.');
+    if (!this.config.clientId || this.config.adminEmails.length === 0) {
+      throw new Error('Cổng đăng nhập quản trị hiện không khả dụng.');
     }
     const oauth2 = window.google?.accounts?.oauth2;
     if (!oauth2) {
-      throw new Error('Chưa tải được thư viện Google Identity Services. Kiểm tra kết nối mạng và tải lại trang.');
+      throw new Error('Không thể khởi tạo dịch vụ xác thực. Vui lòng thử lại sau.');
     }
 
     const tokenResp = await new Promise<GisTokenResponse>((resolve, reject) => {
@@ -188,13 +188,13 @@ export class AdminAuth {
         scope: DRIVE_SCOPES,
         callback: (resp) => {
           if (resp.error || !resp.access_token) {
-            reject(new Error(resp.error_description || resp.error || 'Đăng nhập Google bị hủy.'));
+            reject(new Error('Xác thực tài khoản không thành công hoặc đã bị hủy.'));
           } else {
             resolve(resp);
           }
         },
-        error_callback: (err) => {
-          reject(new Error(err.message || err.type || 'Không mở được cửa sổ đăng nhập Google.'));
+        error_callback: () => {
+          reject(new Error('Không thể mở cửa sổ xác thực. Vui lòng kiểm tra trình chặn popup.'));
         },
       });
       client.requestAccessToken({ prompt });
@@ -203,45 +203,32 @@ export class AdminAuth {
     const accessToken = tokenResp.access_token!;
     const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` },
+      referrerPolicy: 'no-referrer',
     });
-    if (!userRes.ok) throw new Error('Không xác minh được email tài khoản Google.');
-    const profile = (await userRes.json()) as { email?: string; name?: string };
-    const email = (profile.email || '').toLowerCase();
-    if (!email) throw new Error('Tài khoản Google không trả về địa chỉ email.');
-
-    if (this.config.adminEmails.length > 0 && !this.config.adminEmails.includes(email)) {
+    if (!userRes.ok) {
       window.google?.accounts?.oauth2?.revoke(accessToken);
-      throw new Error(`Tài khoản ${email} không nằm trong danh sách Admin được cấp quyền.`);
+      throw new Error('Không xác minh được danh tính tài khoản.');
+    }
+    const profile = (await userRes.json()) as { email?: string; email_verified?: boolean; name?: string };
+    const email = (profile.email || '').trim().toLowerCase();
+    if (!isValidEmail(email) || profile.email_verified === false) {
+      window.google?.accounts?.oauth2?.revoke(accessToken);
+      throw new Error('Tài khoản chưa được xác minh email hợp lệ.');
     }
 
+    // Fail-closed authorization check against build-time admin allowlist
+    if (!this.config.adminEmails.includes(email)) {
+      window.google?.accounts?.oauth2?.revoke(accessToken);
+      throw new Error('Tài khoản không có quyền truy cập Ban Biên Tập.');
+    }
+
+    const ttlMs = Math.min(MAX_SESSION_TTL_MS, Math.max(300, Number(tokenResp.expires_in) || 3500) * 1000);
     const session: AdminSession = {
       mode: 'google',
       email,
-      name: profile.name || email,
+      name: sanitizeText(profile.name, 120) || email,
       accessToken,
-      expiresAt: Date.now() + (tokenResp.expires_in ?? 3500) * 1000,
-    };
-    this.session = session;
-    this.persist(session);
-    this.emit();
-    return session;
-  }
-
-  /** Local dev fallback when Google OAuth Client ID is not yet configured. */
-  signInLocal(pin: string): AdminSession {
-    this.reloadConfig();
-    if (this.config.clientId) {
-      throw new Error('Hệ thống đã kết nối Google OAuth. Vui lòng đăng nhập bằng tài khoản Google Admin.');
-    }
-    if (pin.trim() !== this.config.localPin) {
-      throw new Error('Mã PIN quản trị cục bộ không đúng.');
-    }
-    const session: AdminSession = {
-      mode: 'local',
-      email: 'local-admin@preview',
-      name: 'Quản trị cục bộ',
-      accessToken: null,
-      expiresAt: Date.now() + 12 * 3600 * 1000,
+      expiresAt: Date.now() + ttlMs,
     };
     this.session = session;
     this.persist(session);
@@ -253,7 +240,7 @@ export class AdminAuth {
   async ensureToken(): Promise<string> {
     if (this.token) return this.token;
     const s = await this.signInWithGoogle('');
-    if (!s.accessToken) throw new Error('Phiên đăng nhập Google đã hết hạn.');
+    if (!s.accessToken) throw new Error('Phiên đăng nhập đã hết hạn.');
     return s.accessToken;
   }
 

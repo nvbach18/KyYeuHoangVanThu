@@ -1,8 +1,9 @@
 import gsap from 'gsap';
-import { loadConfig, saveRuntimeConfig, type AdminAuth } from './auth';
+import { type AdminAuth } from './auth';
 import { CHAPTERS, FRAME, FRAMES, SECTIONS } from './data';
 import { clamp, ease, pin, type Engine } from './engine';
 import { appLog, type LogEntry } from './logger';
+import { isAllowedMediaUrl, validateUploadFile } from './security';
 import type { MediaKind, Meta, Rec, RecPatch, SyncStatus } from './storage';
 
 const esc = (s: string) =>
@@ -212,10 +213,8 @@ export function mountAdminModal(
   e: Engine,
   auth: AdminAuth,
   onSignedIn: () => Promise<void>,
-  onConfigUpdated: () => Promise<void>,
 ) {
   const modal = document.getElementById('admin-modal')!;
-  const stealthBtn = document.getElementById('admin-stealth-btn')!;
 
   modal.innerHTML = `
     <div class="am-backdrop"></div>
@@ -227,7 +226,7 @@ export function mountAdminModal(
         </div>
         <button type="button" class="am-close" id="am-close" aria-label="Đóng">✕</button>
       </div>
-      <p class="am-desc">Chỉ tài khoản quản trị được cấp quyền mới hiển thị công cụ biên tập và đồng bộ ảnh/video lên thư mục Google Drive.</p>
+      <p class="am-desc">Chỉ tài khoản quản trị được cấp quyền mới hiển thị công cụ biên tập và đồng bộ tư liệu.</p>
 
       <div id="am-google-box" class="am-box">
         <button type="button" class="am-btn am-btn-google" id="am-google-btn">
@@ -236,60 +235,24 @@ export function mountAdminModal(
         <div class="am-hint" id="am-google-hint"></div>
       </div>
 
-      <div id="am-local-box" class="am-box">
-        <label class="sd-label" for="am-pin">Chế độ thử nghiệm cục bộ (chưa cấu hình Google Client ID)</label>
-        <div class="am-row">
-          <input type="password" class="sd-input" id="am-pin" placeholder="Nhập mã PIN quản trị (mặc định: hvt1967)" autocomplete="current-password" />
-          <button type="button" class="sd-btn sd-btn-primary" id="am-pin-btn">Mở khóa</button>
-        </div>
-      </div>
-
-      <details class="am-details" id="am-cfg-details">
-        <summary>Cấu hình nhanh Google API & Thư mục Drive (tùy chọn thay cho .env)</summary>
-        <div class="am-cfg-grid">
-          <label class="sd-label">Google OAuth Client ID</label>
-          <input class="sd-input" id="am-cfg-cid" type="text" placeholder="xxxx.apps.googleusercontent.com" />
-          <label class="sd-label">Google API Key (đọc công khai cho khách)</label>
-          <input class="sd-input" id="am-cfg-key" type="text" placeholder="AIza..." />
-          <label class="sd-label">ID hoặc URL thư mục Google Drive</label>
-          <input class="sd-input" id="am-cfg-folder" type="text" placeholder="https://drive.google.com/drive/folders/..." />
-          <label class="sd-label">Email Admin được phép (cách nhau bằng dấu phẩy)</label>
-          <input class="sd-input" id="am-cfg-emails" type="text" placeholder="admin@gmail.com" />
-          <button type="button" class="sd-btn" id="am-cfg-save">Lưu cấu hình kết nối</button>
-        </div>
-      </details>
-
       <div class="am-msg" id="am-msg" role="alert"></div>
     </div>
   `;
 
-  const googleBox = modal.querySelector<HTMLElement>('#am-google-box')!;
-  const localBox = modal.querySelector<HTMLElement>('#am-local-box')!;
+  const googleBtn = modal.querySelector<HTMLButtonElement>('#am-google-btn')!;
   const googleHint = modal.querySelector<HTMLElement>('#am-google-hint')!;
   const msgEl = modal.querySelector<HTMLElement>('#am-msg')!;
-  const pinInput = modal.querySelector<HTMLInputElement>('#am-pin')!;
-  const cidInput = modal.querySelector<HTMLInputElement>('#am-cfg-cid')!;
-  const keyInput = modal.querySelector<HTMLInputElement>('#am-cfg-key')!;
-  const folderInput = modal.querySelector<HTMLInputElement>('#am-cfg-folder')!;
-  const emailsInput = modal.querySelector<HTMLInputElement>('#am-cfg-emails')!;
 
   const syncView = () => {
-    const cfg = loadConfig();
     auth.reloadConfig();
-    cidInput.value = cfg.clientId;
-    keyInput.value = cfg.apiKey;
-    folderInput.value = cfg.folderId;
-    emailsInput.value = cfg.adminEmails.join(', ');
-
-    if (cfg.clientId) {
-      googleBox.style.display = 'flex';
-      localBox.style.display = 'none';
-      googleHint.textContent = cfg.folderId
-        ? `Thư mục Drive liên kết: ${cfg.folderId}`
-        : 'Đã có Google Client ID — hãy thêm ID thư mục Drive để đồng bộ đám mây.';
+    if (auth.hasGoogleOAuth) {
+      googleBtn.disabled = false;
+      googleBtn.style.display = '';
+      googleHint.textContent = 'Xác thực an toàn qua tài khoản Google đã được cấp quyền.';
     } else {
-      googleBox.style.display = 'none';
-      localBox.style.display = 'flex';
+      googleBtn.disabled = true;
+      googleBtn.style.display = 'none';
+      googleHint.textContent = 'Cổng đăng nhập quản trị hiện không khả dụng.';
     }
   };
 
@@ -303,7 +266,6 @@ export function mountAdminModal(
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
     e.lenis?.stop();
-    appLog.info('AUTH', 'Mở cửa sổ đăng nhập quản trị');
   };
   const close = () => {
     if (!isOpen) return;
@@ -318,7 +280,6 @@ export function mountAdminModal(
     msgEl.dataset.kind = kind;
   };
 
-  stealthBtn.addEventListener('click', open);
   modal.querySelector('.am-backdrop')!.addEventListener('click', close);
   modal.querySelector('#am-close')!.addEventListener('click', close);
 
@@ -331,50 +292,17 @@ export function mountAdminModal(
     }
   });
 
-  modal.querySelector('#am-google-btn')!.addEventListener('click', async () => {
+  googleBtn.addEventListener('click', async () => {
+    if (!auth.hasGoogleOAuth) return;
     showMsg('Đang mở cửa sổ xác thực Google...', 'ok');
-    appLog.info('AUTH', 'Bắt đầu xác thực Google Admin...');
     try {
-      const s = await auth.signInWithGoogle('select_account');
-      appLog.ok('AUTH', `Đăng nhập Google thành công: ${s.email}`);
+      await auth.signInWithGoogle('select_account');
       await onSignedIn();
       close();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Đăng nhập Google thất bại.';
+      const msg = err instanceof Error ? err.message : 'Đăng nhập không thành công.';
       showMsg(msg);
-      appLog.err('AUTH', msg);
     }
-  });
-
-  const submitPin = async () => {
-    try {
-      const s = auth.signInLocal(pinInput.value);
-      pinInput.value = '';
-      appLog.ok('AUTH', `Đăng nhập cục bộ thành công (${s.name})`);
-      await onSignedIn();
-      close();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Mã PIN không đúng.';
-      showMsg(msg);
-      appLog.err('AUTH', msg);
-    }
-  };
-  modal.querySelector('#am-pin-btn')!.addEventListener('click', () => void submitPin());
-  pinInput.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter') void submitPin();
-  });
-
-  modal.querySelector('#am-cfg-save')!.addEventListener('click', async () => {
-    saveRuntimeConfig({
-      clientId: cidInput.value,
-      apiKey: keyInput.value,
-      folderId: folderInput.value,
-      adminEmails: emailsInput.value,
-    });
-    syncView();
-    await onConfigUpdated();
-    showMsg('Đã lưu cấu hình Google API & thư mục Drive.', 'ok');
-    appLog.ok('CFG', 'Đã lưu cấu hình Google API & thư mục Drive');
   });
 
   return { open, close };
@@ -524,7 +452,6 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
             <div class="sd-actions">
               <button type="button" class="sd-btn sd-btn-primary" id="sd-sync-now">Lưu Drive ngay</button>
               <button type="button" class="sd-btn" id="sd-pull-now">Tải từ Drive</button>
-              <button type="button" class="sd-btn" id="sd-open-cfg">Cài đặt API</button>
             </div>
           </div>
 
@@ -576,20 +503,28 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
   const refreshAuth = () => {
     const s = opts.auth.session;
     const cfg = opts.auth.config;
-    if (!s) {
+    if (!s || !opts.auth.isAdmin) {
       setOpen(false);
       exhibition = false;
       document.body.dataset.exhibition = 'false';
       adminWho.textContent = '';
+      driveSummary.textContent = '';
       return;
     }
-    adminWho.textContent = s.mode === 'google' ? `Google Admin: ${s.email}` : 'Chế độ thử nghiệm cục bộ (chưa nối Drive)';
-    if (cfg.folderId && s.mode === 'google') {
-      driveSummary.innerHTML = `Đã liên kết thư mục Drive <a class="sd-link" href="https://drive.google.com/drive/folders/${encodeURIComponent(cfg.folderId)}" target="_blank" rel="noopener">${esc(cfg.folderId)}</a>. Mọi ảnh, video và chỉnh sửa tự động lưu lên Drive.`;
-    } else if (cfg.folderId) {
-      driveSummary.textContent = `Thư mục Drive: ${cfg.folderId}. Hãy đăng nhập bằng tài khoản Google Admin để ghi dữ liệu lên Drive.`;
+    adminWho.textContent = `Google Admin: ${s.email}`;
+    driveSummary.replaceChildren();
+    if (cfg.folderId) {
+      const pre = document.createTextNode('Đã liên kết thư mục Drive ');
+      const link = document.createElement('a');
+      link.className = 'sd-link';
+      link.href = `https://drive.google.com/drive/folders/${encodeURIComponent(cfg.folderId)}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'mở kho lưu trữ';
+      const post = document.createTextNode('. Mọi ảnh, video và chỉnh sửa tự động đồng bộ.');
+      driveSummary.append(pre, link, post);
     } else {
-      driveSummary.textContent = 'Chưa có ID thư mục Google Drive. Dữ liệu đang lưu cục bộ trên trình duyệt (IndexedDB).';
+      driveSummary.textContent = 'Chưa có thư mục Google Drive trong cấu hình hệ thống.';
     }
   };
 
@@ -630,12 +565,27 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
     fFy.value = String(fy);
     fxVal.textContent = String(fx);
     fyVal.textContent = String(fy);
-    if (url && kind === 'video') {
-      fPreview.innerHTML = `<video src="${url}" controls muted playsinline style="object-position:${fx}% ${fy}%"></video>`;
-    } else if (url) {
-      fPreview.innerHTML = `<img src="${url}" alt="" referrerpolicy="no-referrer" style="object-position:${fx}% ${fy}%" />`;
+    fPreview.replaceChildren();
+    const safeUrl = url && isAllowedMediaUrl(url) ? url : null;
+    if (safeUrl && kind === 'video') {
+      const vid = document.createElement('video');
+      vid.src = safeUrl;
+      vid.controls = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.style.objectPosition = `${fx}% ${fy}%`;
+      fPreview.appendChild(vid);
+    } else if (safeUrl) {
+      const img = document.createElement('img');
+      img.src = safeUrl;
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.style.objectPosition = `${fx}% ${fy}%`;
+      fPreview.appendChild(img);
     } else {
-      fPreview.innerHTML = `<span>Chưa có tư liệu — nhấn "Thay ảnh / video" để tải lên</span>`;
+      const span = document.createElement('span');
+      span.textContent = 'Chưa có tư liệu — nhấn "Thay ảnh / video" để tải lên';
+      fPreview.appendChild(span);
     }
   };
 
@@ -691,8 +641,11 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
 
   const runBatch = async (files: FileList | null) => {
     if (!files || !files.length || !opts.auth.isAdmin) return;
-    const list = [...files].filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
-    if (!list.length) return;
+    const list = [...files].filter((f) => validateUploadFile(f).ok);
+    if (!list.length) {
+      batchStatus.textContent = 'Không có tệp hợp lệ (chỉ chấp nhận JPG, PNG, WebP, GIF, MP4, WebM, MOV trong giới hạn dung lượng).';
+      return;
+    }
     batchStatus.textContent = `Đang tối ưu & tải ${list.length} tệp (ảnh/video)...`;
     await opts.onBatchUpload(secSelect.value, list);
     batchStatus.textContent = `Đã tải xong ${list.length} tệp vào phân đoạn ${secSelect.value.toUpperCase()}.`;
@@ -768,10 +721,6 @@ export function mountStudio(opts: StudioOpts): StudioCtrl {
 
   dock.querySelector('#sd-sync-now')!.addEventListener('click', () => void opts.onSyncNow());
   dock.querySelector('#sd-pull-now')!.addEventListener('click', () => void opts.onPullNow());
-  dock.querySelector('#sd-open-cfg')!.addEventListener('click', () => {
-    setOpen(false);
-    opts.onOpenAdminModal();
-  });
 
   window.addEventListener('keydown', (ev) => {
     if (!opts.auth.isAdmin) return;
@@ -918,18 +867,45 @@ export function mountLightbox(
     yearEl.textContent = rec?.date?.trim() || cfg.date;
     placeEl.textContent = rec?.place?.trim() || cfg.place;
 
-    if (url && kind === 'video') {
-      stageEl.innerHTML = `<video src="${url}" controls autoplay playsinline></video>`;
-    } else if (url) {
-      stageEl.innerHTML = `<img src="${url}" alt="${esc(capEl.textContent || '')}" referrerpolicy="no-referrer" decoding="async" style="object-position:${rec?.fx ?? 50}% ${rec?.fy ?? 50}%" />`;
-      const img = stageEl.querySelector<HTMLImageElement>('img')!;
+    stageEl.replaceChildren();
+    const safeUrl = url && isAllowedMediaUrl(url) ? url : null;
+    const safeFallback = fallbackUrl && isAllowedMediaUrl(fallbackUrl) ? fallbackUrl : null;
+
+    const renderEmpty = (message: string) => {
+      stageEl.replaceChildren();
+      const box = document.createElement('div');
+      box.className = 'lb-empty';
+      const strong = document.createElement('strong');
+      strong.textContent = cfg.fig;
+      const span = document.createElement('span');
+      span.textContent = message;
+      box.append(strong, span);
+      stageEl.appendChild(box);
+    };
+
+    if (safeUrl && kind === 'video') {
+      const vid = document.createElement('video');
+      vid.src = safeUrl;
+      vid.controls = true;
+      vid.autoplay = true;
+      vid.playsInline = true;
+      stageEl.appendChild(vid);
+    } else if (safeUrl) {
+      const img = document.createElement('img');
+      img.src = safeUrl;
+      img.alt = capEl.textContent || '';
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
+      img.style.objectPosition = `${rec?.fx ?? 50}% ${rec?.fy ?? 50}%`;
+      stageEl.appendChild(img);
+
       let triedFb = false;
       img.addEventListener('error', () => {
-        if (!triedFb && fallbackUrl && img.src !== fallbackUrl) {
+        if (!triedFb && safeFallback && img.src !== safeFallback) {
           triedFb = true;
-          img.src = fallbackUrl;
+          img.src = safeFallback;
         } else {
-          stageEl.innerHTML = `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Không tải được tệp ảnh từ Google Drive</span></div>`;
+          renderEmpty('Không tải được tệp ảnh từ kho lưu trữ');
         }
       });
       img.addEventListener('click', (ev) => {
@@ -945,7 +921,7 @@ export function mountLightbox(
         img.style.transform = 'scale(1.85)';
       });
     } else {
-      stageEl.innerHTML = `<div class="lb-empty"><strong>${esc(cfg.fig)}</strong><span>Tư liệu đang được Ban Biên Tập số hóa</span></div>`;
+      renderEmpty('Tư liệu đang được Ban Biên Tập số hóa');
     }
     if (animateSwitch && e.motion) {
       const media = stageEl.firstElementChild as HTMLElement | null;

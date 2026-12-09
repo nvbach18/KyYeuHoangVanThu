@@ -1,5 +1,6 @@
 import type { FrameCfg } from './data';
 import { scheduleScrollRefresh } from './motion/scroll';
+import { isAllowedMediaUrl, validateUploadFile } from './security';
 import type { MediaKind, Rec } from './storage';
 
 export interface FrameHandlers {
@@ -29,7 +30,7 @@ export interface FrameView {
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const isAcceptedFile = (f: File) => f.type.startsWith('image/') || f.type.startsWith('video/');
+const isAcceptedFile = (f: File) => validateUploadFile(f).ok;
 
 function emptyMarkup(cfg: FrameCfg): string {
   const num = String(cfg.n).padStart(2, '0');
@@ -240,25 +241,26 @@ export function createFrame(cfg: FrameCfg, handlers: FrameHandlers, opts: FrameO
       video.style.objectPosition = pos;
       root.dataset.kind = kind;
       root.dataset.error = 'false';
-      pendingFallback = fallbackUrl;
+      const safeUrl = url && isAllowedMediaUrl(url) ? url : null;
+      pendingFallback = fallbackUrl && isAllowedMediaUrl(fallbackUrl) ? fallbackUrl : null;
       triedFallback = false;
 
-      if (url && kind === 'video') {
+      if (safeUrl && kind === 'video') {
         img.removeAttribute('src');
-        if (video.src !== url) {
+        if (video.src !== safeUrl) {
           root.dataset.loading = 'true';
-          video.src = url;
+          video.src = safeUrl;
           video.load();
         }
         root.dataset.has = 'true';
-      } else if (url) {
+      } else if (safeUrl) {
         video.pause();
         video.removeAttribute('src');
         img.loading = isAboveFold ? 'eager' : 'lazy';
         img.decoding = 'async';
-        if (img.src !== url) {
+        if (img.src !== safeUrl) {
           root.dataset.loading = 'true';
-          img.src = url;
+          img.src = safeUrl;
           if (img.complete && img.naturalWidth > 0) {
             root.dataset.loading = 'false';
           }
