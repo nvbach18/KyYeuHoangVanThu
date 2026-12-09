@@ -142,7 +142,7 @@ export class Engine {
 
   start() {
     this.layers = ['.bd-grain', '.bd-grid', '.bd-light'].map((s) => document.querySelector<HTMLElement>(s)!);
-    if (this.motion && this.finePointer) {
+    if (this.motion) {
       this.lenis = createSmoothScroll({ lerp: this.phys.lerp, wheelMultiplier: this.phys.wheel });
     }
     ScrollTrigger.addEventListener('refresh', () => this.measure());

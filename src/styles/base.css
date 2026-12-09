@@ -406,9 +406,26 @@ body[data-chapter="3"] #css-read-progress {
 }
 
 /* ==================== KINETIC TYPOGRAPHY & BREATHING INTERLUDES ==================== */
+.ty-title-mask {
+  display: block;
+  overflow: hidden;
+  padding: 0.16em 0.04em 0.14em;
+  margin: -0.16em -0.04em -0.14em;
+}
+.ty-title-inner {
+  display: block;
+  will-change: transform, opacity, filter, letter-spacing;
+}
+.kin-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding: 0.12em 0.02em;
+  margin: -0.12em -0.02em;
+}
 .kin-w {
   display: inline-block;
-  will-change: opacity, transform;
+  will-change: opacity, transform, filter;
 }
 
 .interlude {
